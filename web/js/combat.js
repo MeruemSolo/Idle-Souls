@@ -29,7 +29,8 @@ export class Combat {
 
   start() {
     this.running = true;
-    this.refs.sprite.addEventListener('pointerdown', this._boundClick);
+    // Listen on the whole combat area — a generous click target.
+    this.refs.combatArea.addEventListener('pointerdown', this._boundClick);
     this.spawn();
     this.updatePlayerBars();
     this.last = performance.now();
@@ -46,7 +47,7 @@ export class Combat {
   stop() {
     this.running = false;
     cancelAnimationFrame(this.raf);
-    this.refs.sprite.removeEventListener('pointerdown', this._boundClick);
+    this.refs.combatArea.removeEventListener('pointerdown', this._boundClick);
   }
 
   /* ---------------- enemy lifecycle ---------------- */

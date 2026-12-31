@@ -126,6 +126,7 @@ export function renderGame(root, state, { onExitToMenu }) {
 
   refs.sprite = el('img', 'enemy-sprite');
   refs.sprite.alt = '';
+  refs.sprite.draggable = false;
   wrap.appendChild(refs.sprite);
   combat.appendChild(wrap);
   combat.appendChild(el('div', 'combat-hint', 'Click the enemy to strike'));
