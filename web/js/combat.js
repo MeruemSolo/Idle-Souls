@@ -134,17 +134,25 @@ export class Combat {
     const crit = Math.random() * 100 < B.playerCritChance(st);
     if (crit) dmg *= B.playerCritMult(st);
 
-    // weapon archetype hooks (active once real weapons exist in Stage 5)
+    // weapon archetype hooks
     const weapon = st.equipment.weapon;
+    const dotMult = B.playerDotMult(st);
     if (weapon && weapon.archetype === 'magic') {
-      dmg += B.playerMaxMana(st) * 0.1 * (weapon.power || 1);
+      dmg += B.playerMaxMana(st) * 0.1;
     } else if (weapon && weapon.archetype === 'poison') {
-      this.addDot('poison', dmg * 0.35, 5);
+      this.addDot('poison', dmg * 0.35 * dotMult, 5);
     } else if (weapon && weapon.archetype === 'bleed') {
-      this.addDot('bleed', dmg * 0.45, 4);
+      this.addDot('bleed', dmg * 0.45 * dotMult, 4);
     }
 
     this.hitEnemy(dmg, crit);
+
+    // lifesteal
+    const lifesteal = B.playerLifesteal(st);
+    if (lifesteal > 0) {
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + dmg * lifesteal);
+      this.updatePlayerBars();
+    }
     this.flashSprite();
 
     // click position damage number
@@ -324,7 +332,8 @@ export class Combat {
 
   hitPlayer(rawDmg) {
     const st = this.state;
-    const dmg = Math.max(1, Math.round(rawDmg - B.playerDefense(st)));
+    const dmg = Math.max(1, Math.round(
+      B.mitigateDamage(rawDmg, B.playerDefense(st), st.wave)));
     this.player.hp -= dmg;
     this.flashRed();
     const rect = this.refs.hpBarWrap.getBoundingClientRect();

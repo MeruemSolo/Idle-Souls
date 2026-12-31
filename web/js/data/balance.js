@@ -1,5 +1,6 @@
 // Balance: all combat / progression formulas in one place.
-// NOTE (Stage 5): weapon base damage will take over wave-scaled click damage.
+import { RINGS, CURSED_RINGS } from './rings.js';
+import { ARMOR_SETS } from './armor.js';
 
 export const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic', 'secret'];
 export const RARITY_COLORS = {
@@ -31,28 +32,131 @@ export function phaseIntervalMult(phase) { return Math.pow(0.82, phase - 1); }
 /** Phase boundaries: below 66% -> phase 2, below 33% -> phase 3. */
 export const PHASE_THRESHOLDS = [0.66, 0.33];
 
+/* ---------------- equipment aggregation ---------------- */
+
+const AFFIX_KEYS = ['damagePct', 'critChance', 'critMultPct', 'maxManaPct', 'manaRegen',
+  'maxHpPct', 'defenseFlat', 'soulsPct', 'chestPct', 'dotPct', 'lifestealPct', 'spellDmgPct'];
+
+function emptyAgg() {
+  const a = { weaponDmg: 0, defense: 0, hpFlat: 0 };
+  for (const k of AFFIX_KEYS) a[k] = 0;
+  return a;
+}
+
+function applyAffix(agg, aff) {
+  if (aff.stat in agg) agg[aff.stat] += aff.value;
+}
+
+/** Sum every equipped item, ring and set bonus into one bonuses object. */
+export function aggregateEquipment(st) {
+  const agg = emptyAgg();
+  const eq = st.equipment;
+  const worn = [eq.weapon, eq.helmet, eq.chestplate, eq.gauntlets, eq.greaves].filter(Boolean);
+
+  for (const it of worn) {
+    if (it.kind === 'weapon' || it.kind === 'uweapon') agg.weaponDmg += it.dmg;
+    else { agg.defense += it.def || 0; agg.hpFlat += it.hp || 0; }
+    (it.affixes || []).forEach(a => applyAffix(agg, a));
+  }
+
+  (eq.rings || []).forEach(id => {
+    if (id === null || id === undefined) return;
+    (RINGS[id].affixes || []).forEach(a => applyAffix(agg, a));
+  });
+  (eq.bossRings || []).forEach(id => {
+    if (id === null || id === undefined) return;
+    (CURSED_RINGS[id].affixes || []).forEach(a => applyAffix(agg, a));
+  });
+
+  // full-set bonus (4 pieces of one set)
+  const setCount = {};
+  for (const it of worn) {
+    if (it.kind === 'armor') setCount[it.set] = (setCount[it.set] || 0) + 1;
+  }
+  agg.activeSet = null;
+  for (const [setId, c] of Object.entries(setCount)) {
+    if (c >= 4) {
+      const bonus = ARMOR_SETS[setId].bonus;
+      applyAffix(agg, bonus);
+      agg.activeSet = { set: Number(setId), name: ARMOR_SETS[setId].name, bonus };
+    }
+  }
+  return agg;
+}
+
 /* ---------------- player ---------------- */
 
-export function playerMaxHp(st) { return 150; }               // + armor HP in Stage 5
-export function playerDefense(st) { return 0; }               // + armor in Stage 5
+export function playerMaxHp(st) {
+  const agg = st._agg || aggregateEquipment(st);
+  return Math.round((150 + agg.hpFlat) * (1 + agg.maxHpPct / 100));
+}
+export function playerDefense(st) {
+  const agg = st._agg || aggregateEquipment(st);
+  return Math.max(0, agg.defense + agg.defenseFlat);
+}
 export function playerHpRegenPct(st) { return 0.015; }        // % of max HP per second
 
-export function playerMaxMana(st) { return 50 + 10 * st.stats.mana; }
-export function playerManaRegen(st) { return 2 + 0.6 * st.stats.meditation; }
+export function playerMaxMana(st) {
+  const agg = st._agg || aggregateEquipment(st);
+  return Math.round((50 + 10 * st.stats.mana) * (1 + agg.maxManaPct / 100));
+}
+export function playerManaRegen(st) {
+  const agg = st._agg || aggregateEquipment(st);
+  return Math.max(0.2, 2 + 0.6 * st.stats.meditation + agg.manaRegen);
+}
 
-export function playerCritChance(st) { return Math.min(5 + 0.5 * st.stats.crit, 60); }
-export function playerCritMult(st) { return 2; }
+export function playerCritChance(st) {
+  const agg = st._agg || aggregateEquipment(st);
+  return Math.min(Math.max(0, 5 + 0.5 * st.stats.crit + agg.critChance), 60);
+}
+export function playerCritMult(st) {
+  const agg = st._agg || aggregateEquipment(st);
+  return 2 * (1 + agg.critMultPct / 100);
+}
 
-export function playerSoulGain(st) { return 1 + 0.05 * st.stats.soulreap; }
-export function playerChestChance(st) { return Math.min(0.05 + 0.0025 * st.stats.luck, 0.10); }
+export function playerSoulGain(st) {
+  const agg = st._agg || aggregateEquipment(st);
+  return 1 + 0.05 * st.stats.soulreap + agg.soulsPct / 100;
+}
+export function playerChestChance(st) {
+  const agg = st._agg || aggregateEquipment(st);
+  // Luck raises the base 5% up to the 10% cap; item bonuses can push slightly beyond.
+  return Math.min(0.05 + 0.0025 * st.stats.luck, 0.10) + agg.chestPct / 100;
+}
+
+export function playerDotMult(st) {
+  const agg = st._agg || aggregateEquipment(st);
+  return 1 + agg.dotPct / 100;
+}
+export function playerLifesteal(st) {
+  const agg = st._agg || aggregateEquipment(st);
+  return agg.lifestealPct / 100;
+}
+export function playerSpellDmgMult(st) {
+  const agg = st._agg || aggregateEquipment(st);
+  return 1 + agg.spellDmgPct / 100;
+}
 
 /**
- * Click damage. Until real weapons arrive (Stage 5) the base scales mildly
- * with the current wave; the Power stat multiplies it.
+ * Click damage: equipped weapon base, or bare hands scaled by wave.
+ * Multiplied by the Power stat and all damage% bonuses.
  */
 export function playerClickDamage(st) {
-  const base = 5 * Math.pow(1.09, st.wave - 1);
-  return base * (1 + 0.08 * st.stats.power);
+  const agg = st._agg || aggregateEquipment(st);
+  const base = agg.weaponDmg > 0 ? agg.weaponDmg : 5 * Math.pow(1.09, st.wave - 1);
+  return base * (1 + 0.08 * st.stats.power) * (1 + agg.damagePct / 100);
+}
+
+/** Damage taken after armor mitigation (diminishing returns). */
+export function mitigateDamage(rawDmg, defense, wave) {
+  const k = 25 * Math.pow(1.06, wave - 1);
+  return rawDmg * (k / (k + Math.max(0, defense)));
+}
+
+/** Refresh the cached aggregation after any equipment change. */
+export function refreshAggregation(st) {
+  st._agg = aggregateEquipment(st);
+  return st._agg;
 }
 
 /** All derived numbers in one object (for UI panels). */
@@ -67,6 +171,9 @@ export function derivedStats(st) {
     defense: playerDefense(st),
     chestChance: playerChestChance(st),
     soulGain: playerSoulGain(st),
+    dotMult: playerDotMult(st),
+    lifesteal: playerLifesteal(st),
+    spellDmgMult: playerSpellDmgMult(st),
   };
 }
 

@@ -60,7 +60,10 @@ export function loadState() {
 export function saveState(st) {
   try {
     st.lastSavedAt = Date.now();
+    const aggCache = st._agg;
+    delete st._agg;                      // never persist the aggregation cache
     localStorage.setItem(SAVE_KEY, JSON.stringify(st));
+    if (aggCache) st._agg = aggCache;
   } catch (e) { /* storage full / private mode — ignore */ }
 }
 
