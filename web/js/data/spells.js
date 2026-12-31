@@ -1,5 +1,5 @@
 // Spell database: 6 schools x 5 spells = 30.
-// Effects are executed by the spell engine (Stage 6).
+// Effects are executed by the spell engine in combat.js.
 //
 // type: 'damage'  — instant mult x click damage
 //       'dot'     — mult x click damage over `duration` s, school-colored
@@ -98,7 +98,7 @@ export const SPELLS = [
     'Unmake the foe: 25x click damage.'),
 ];
 
-/** Soul price to unlock a spell (Stage 6). */
+/** Soul price to unlock a spell. */
 export function spellSoulCost(spell, wave) {
   const tierInSchool = spell.id % 5;
   return Math.ceil(150 * Math.pow(3.2, tierInSchool) * (1 + wave * 0.02));

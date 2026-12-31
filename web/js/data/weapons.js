@@ -49,7 +49,7 @@ ARCHETYPES.forEach((arch, ai) => {
 });
 
 /**
- * Unique boss weapons — exchanged for boss souls (Stage 5).
+ * Unique boss weapons — exchanged for boss souls.
  * Indexed by unique boss id (1..10).
  */
 export const UNIQUE_WEAPONS = [

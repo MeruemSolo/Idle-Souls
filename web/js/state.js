@@ -1,4 +1,4 @@
-// Game state: creation, persistence (localStorage), derived stats stub.
+// Game state: creation, persistence (localStorage).
 
 const SAVE_KEY = 'idle-souls-save-v1';
 

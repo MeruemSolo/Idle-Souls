@@ -197,7 +197,7 @@ export function sellPrice(item) {
   return Math.round((3 + (item.wave || 1) * 0.5) * mult);
 }
 
-/* ---------------- stats shop (Stage 6) ---------------- */
+/* ---------------- stats shop ---------------- */
 
 const STAT_COST_MULT = {
   power: 1, crit: 1, luck: 1.4, mana: 0.8, meditation: 0.8, soulreap: 1.6,
