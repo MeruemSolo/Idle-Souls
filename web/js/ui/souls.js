@@ -30,6 +30,7 @@ export function renderSouls(body, state, ctx) {
   body.appendChild(el('div', 'inv-hint',
     'Each soul buys one reward. Claim the other in your next cycle (NG+).'));
 
+  const grid = el('div', 'soul-grid');
   state.bossSouls.forEach((soul, idx) => {
     const ub = soul.uboss ?? soul;          // tolerate legacy numeric entries
     const cycle = soul.cycle ?? 0;
@@ -79,8 +80,9 @@ export function renderSouls(body, state, ctx) {
       });
       card.appendChild(btn);
     }
-    body.appendChild(card);
+    grid.appendChild(card);
   });
+  body.appendChild(grid);
 }
 
 function optionCard({ img, name, flavor, locked, onPick }) {

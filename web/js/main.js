@@ -77,7 +77,10 @@ function showGame() {
 function startAutosave() {
   stopAutosave();
   autosaveTimer = setInterval(() => {
-    if (currentState) saveState(currentState);
+    if (currentState) {
+      currentState.playTimeMs = (currentState.playTimeMs || 0) + 15000;
+      saveState(currentState);
+    }
   }, 15000);
   window.addEventListener('beforeunload', () => {
     if (currentState) saveState(currentState);

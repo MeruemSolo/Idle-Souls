@@ -1,4 +1,4 @@
-// Game screen: layout + live combat wiring + tab system.
+// Game screen: full-bleed combat arena, overlay HUD, full-screen menu screens.
 import { el, clear, fmt } from '../util.js';
 import { url, getManifest } from '../assets.js';
 import { RARITIES, RARITY_COLORS, refreshAggregation } from '../data/balance.js';
@@ -11,6 +11,8 @@ import { renderInventory, openChest } from './inventory.js';
 import { renderSouls } from './souls.js';
 import { renderShop } from './shop.js';
 import { renderSpells } from './spells.js';
+import { renderStatsScreen } from './statsScreen.js';
+import { initScreens, openScreen, closeScreen, refreshOpenScreen } from './screens.js';
 import { SPELLS, SCHOOL_INFO } from '../data/spells.js';
 import { initAudio, isMuted, setMuted, sfx } from '../audio.js';
 
@@ -22,8 +24,43 @@ export function renderGame(root, state, { onExitToMenu }) {
   const refs = {};
   refreshAggregation(state);
 
-  /* ---------------- top bar ---------------- */
-  const top = el('div', 'topbar');
+  /* ---------------- combat arena (full screen) ---------------- */
+  const combat = el('main', 'combat-area');
+  refs.combatArea = combat;
+  refs.bg = el('div', 'loc-bg');
+  combat.appendChild(refs.bg);
+  combat.appendChild(el('div', 'combat-vignette'));
+  refs.flash = el('div', 'combat-flash');
+  combat.appendChild(refs.flash);
+
+  const wrap = el('div', 'enemy-wrap');
+  const plate = el('div', 'enemy-nameplate');
+  refs.name = el('div', 'enemy-name', '');
+  refs.sub = el('div', 'enemy-sub', '');
+  plate.appendChild(refs.name);
+  plate.appendChild(refs.sub);
+  wrap.appendChild(plate);
+
+  const hp = el('div', 'hpbar');
+  refs.hpFill = el('div', 'fill');
+  hp.appendChild(refs.hpFill);
+  refs.hpText = el('div', 'hp-text', '');
+  hp.appendChild(refs.hpText);
+  wrap.appendChild(hp);
+
+  refs.sprite = el('img', 'enemy-sprite');
+  refs.sprite.alt = '';
+  refs.sprite.draggable = false;
+  wrap.appendChild(refs.sprite);
+  combat.appendChild(wrap);
+  combat.appendChild(el('div', 'combat-hint', 'Click the enemy to strike'));
+  refs.spellFlash = el('div', 'combat-flash spell-flash');
+  combat.appendChild(refs.spellFlash);
+  initToasts(combat);
+  root.appendChild(combat);
+
+  /* ---------------- top HUD ---------------- */
+  const top = el('div', 'topbar overlay');
   top.appendChild(el('div', 'tb-logo', 'IDLE SOULS'));
 
   const soulsChip = el('div', 'chip');
@@ -66,52 +103,7 @@ export function renderGame(root, state, { onExitToMenu }) {
   top.appendChild(btnMenu);
   root.appendChild(top);
 
-  /* ---------------- middle row ---------------- */
-  const mid = el('div', 'mid');
-
-  const equipContainer = el('aside', 'equip-panel');
-  mid.appendChild(equipContainer);
-
-  // combat area
-  const combat = el('main', 'combat-area');
-  refs.combatArea = combat;
-  refs.bg = el('div', 'loc-bg');
-  combat.appendChild(refs.bg);
-  combat.appendChild(el('div', 'combat-vignette'));
-  refs.flash = el('div', 'combat-flash');
-  combat.appendChild(refs.flash);
-
-  const wrap = el('div', 'enemy-wrap');
-  const plate = el('div', 'enemy-nameplate');
-  refs.name = el('div', 'enemy-name', '');
-  refs.sub = el('div', 'enemy-sub', '');
-  plate.appendChild(refs.name);
-  plate.appendChild(refs.sub);
-  wrap.appendChild(plate);
-
-  const hp = el('div', 'hpbar');
-  refs.hpFill = el('div', 'fill');
-  hp.appendChild(refs.hpFill);
-  refs.hpText = el('div', 'hp-text', '');
-  hp.appendChild(refs.hpText);
-  wrap.appendChild(hp);
-
-  refs.sprite = el('img', 'enemy-sprite');
-  refs.sprite.alt = '';
-  refs.sprite.draggable = false;
-  wrap.appendChild(refs.sprite);
-  combat.appendChild(wrap);
-  combat.appendChild(el('div', 'combat-hint', 'Click the enemy to strike'));
-  refs.spellFlash = el('div', 'combat-flash spell-flash');
-  combat.appendChild(refs.spellFlash);
-  initToasts(combat);
-  mid.appendChild(combat);
-
-  /* ---------------- tabs ---------------- */
-  const tabs = el('aside', 'tabs-panel');
-  const tabBar = el('div', 'tabs');
-  const tabBody = el('div', 'tab-body');
-
+  /* ---------------- shared context ---------------- */
   const ctx = {
     INVENTORY_CAP,
     state,
@@ -121,37 +113,33 @@ export function renderGame(root, state, { onExitToMenu }) {
     refresh: () => {
       refreshAggregation(state);
       saveState(state);
-      renderEquipPanel(equipContainer, state, ctx);
-      renderActiveTab();
+      refreshOpenScreen();
       refs.renderChests();
       refs.renderSpellBar();
       if (ctx.combat) ctx.combat.updatePlayerBars();
     },
   };
 
-  const TAB_DEFS = [
-    ['Inventory', (b) => renderInventory(b, state, ctx)],
-    ['Shop', (b) => renderShop(b, state, ctx)],
-    ['Spells', (b) => renderSpells(b, state, ctx)],
-    ['Souls', (b) => renderSouls(b, state, ctx)],
+  /* ---------------- screens ---------------- */
+  initScreens(root);
+  const SCREENS = [
+    { key: 'e', name: 'equipment', title: 'Equipment', icon: '⚔', render: (b) => renderEquipPanel(b, state, ctx) },
+    { key: 'i', name: 'inventory', title: 'Inventory', icon: '🎒', render: (b) => renderInventory(b, state, ctx) },
+    { key: 'b', name: 'shop', title: 'Shop', icon: '⚖', render: (b) => renderShop(b, state, ctx) },
+    { key: 'k', name: 'spells', title: 'Spells', icon: '✦', render: (b) => renderSpells(b, state, ctx) },
+    { key: 'n', name: 'souls', title: 'Boss Souls', icon: '◉', render: (b) => renderSouls(b, state, ctx) },
+    { key: 't', name: 'stats', title: 'Statistics', icon: '📜', render: (b) => renderStatsScreen(b, state) },
   ];
-  let activeTab = 0;
-  function renderActiveTab() {
-    tabBar.querySelectorAll('.tab').forEach((x, i) => x.classList.toggle('active', i === activeTab));
-    TAB_DEFS[activeTab][1](tabBody);
-  }
-  TAB_DEFS.forEach(([name], i) => {
-    const t = el('div', 'tab', name);
-    t.addEventListener('click', () => { activeTab = i; sfx.ui(); renderActiveTab(); });
-    tabBar.appendChild(t);
-  });
-  tabs.appendChild(tabBar);
-  tabs.appendChild(tabBody);
-  mid.appendChild(tabs);
-  root.appendChild(mid);
 
-  /* ---------------- bottom bar ---------------- */
-  const bottom = el('footer', 'bottom-bar');
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    const def = SCREENS.find(s => s.key === k);
+    if (def) openScreen(def.name, def.title, def.key.toUpperCase(), def.render);
+  });
+
+  /* ---------------- bottom HUD ---------------- */
+  const bottom = el('footer', 'bottom-bar overlay');
 
   const bars = el('div', 'player-bars');
   const hpBar = el('div', 'pbar hp');
@@ -167,11 +155,10 @@ export function renderGame(root, state, { onExitToMenu }) {
   manaBar.appendChild(refs.manaText);
   bars.appendChild(hpBar);
   bars.appendChild(manaBar);
+  refs.buffChips = el('div', 'buff-chips');
+  bars.appendChild(refs.buffChips);
   bottom.appendChild(bars);
 
-  bottom.appendChild(el('div', 'bottom-label', 'Spells'));
-  refs.buffChips = el('div', 'buff-chips');
-  bottom.appendChild(refs.buffChips);
   const spellBar = el('div', 'spell-bar');
   refs.spellSlots = [];
   refs.renderSpellBar = () => {
@@ -207,7 +194,6 @@ export function renderGame(root, state, { onExitToMenu }) {
   const chestBar = el('div', 'chest-bar');
   refs.renderChests = () => {
     clear(chestBar);
-    chestBar.appendChild(el('div', 'bottom-label', 'Chests'));
     state.chests.forEach((count, idx) => {
       if (!count) return;
       const slot = el('div', 'chest-slot');
@@ -225,17 +211,28 @@ export function renderGame(root, state, { onExitToMenu }) {
   refs.renderChests();
   bottom.appendChild(chestBar);
 
+  bottom.appendChild(el('div', 'tb-spacer'));
+
+  const rail = el('div', 'screen-rail');
+  for (const def of SCREENS) {
+    const b = el('button', 'rail-btn');
+    b.appendChild(el('span', 'rail-icon', def.icon));
+    b.appendChild(el('span', 'rail-key', def.key.toUpperCase()));
+    b.title = `${def.title} (${def.key.toUpperCase()})`;
+    b.addEventListener('click', () => openScreen(def.name, def.title, def.key.toUpperCase(), def.render));
+    rail.appendChild(b);
+  }
+  bottom.appendChild(rail);
+
   root.appendChild(bottom);
 
-  /* ---------------- combat + first render ---------------- */
-  renderEquipPanel(equipContainer, state, ctx);
-  renderActiveTab();
-
+  /* ---------------- combat engine ---------------- */
   const combatEngine = new Combat(state, refs);
   ctx.combat = combatEngine;
   combatEngine.start();
 
   btnMenu.addEventListener('click', () => {
+    closeScreen(true);
     combatEngine.stop();
     saveState(state);
     onExitToMenu();

@@ -151,16 +151,19 @@ button.danger:hover:not(:disabled) { border-color: var(--red-lit); color: var(--
 .menu-note { margin-top: 14px; font-size: 11px; color: var(--text-dim); letter-spacing: 0.08em; }
 
 /* ============ Game layout ============ */
-#screen-game { display: grid; grid-template-rows: 52px 1fr 76px; }
+#screen-game { position: relative; overflow: hidden; }
 
 .topbar {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 52px;
   display: flex;
   align-items: center;
   gap: 16px;
   padding: 0 14px;
-  background: linear-gradient(180deg, #191c26, #12141b);
-  border-bottom: 1px solid var(--border);
-  z-index: 5;
+  background: linear-gradient(180deg, rgba(14, 16, 22, 0.92), rgba(14, 16, 22, 0.55) 75%, transparent);
+  border-bottom: none;
+  z-index: 20;
 }
 .tb-logo {
   font-family: var(--font-title);
@@ -187,17 +190,12 @@ button.danger:hover:not(:disabled) { border-color: var(--red-lit); color: var(--
 .chip .lbl { color: var(--text-dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; }
 .topbar button { padding: 6px 14px; font-size: 11px; }
 
-.mid {
-  display: grid;
-  grid-template-columns: 272px 1fr 360px;
-  min-height: 0;
-}
+.mid { display: contents; }   /* legacy: layout is fullscreen now */
 
 /* ---- equipment panel ---- */
 .equip-panel {
-  background: var(--bg-2);
-  border-right: 1px solid var(--border);
-  padding: 12px;
+  background: transparent;
+  padding: 4px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -301,7 +299,7 @@ button.danger:hover:not(:disabled) { border-color: var(--red-lit); color: var(--
   text-shadow: 0 1px 2px #000;
 }
 .enemy-sprite {
-  height: min(44vh, 380px);
+  height: min(52vh, 470px);
   max-width: 90%;
   object-fit: contain;
   filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.75));
@@ -368,12 +366,16 @@ button.danger:hover:not(:disabled) { border-color: var(--red-lit); color: var(--
 
 /* ---- bottom bar ---- */
 .bottom-bar {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  min-height: 76px;
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 0 14px;
-  background: linear-gradient(0deg, #191c26, #12141b);
-  border-top: 1px solid var(--border);
+  padding: 10px 14px 12px;
+  background: linear-gradient(0deg, rgba(14, 16, 22, 0.94), rgba(14, 16, 22, 0.55) 75%, transparent);
+  border-top: none;
+  z-index: 20;
 }
 .bottom-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.15em; }
 .spell-bar { display: flex; gap: 8px; }
@@ -391,7 +393,7 @@ button.danger:hover:not(:disabled) { border-color: var(--red-lit); color: var(--
   position: absolute; bottom: 1px; right: 3px;
   font-size: 9px; color: var(--text-dim);
 }
-.chest-bar { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+.chest-bar { display: flex; gap: 8px; align-items: center; }
 .chest-slot {
   width: 54px; height: 54px;
   position: relative;
@@ -852,9 +854,167 @@ button.danger:hover:not(:disabled) { border-color: var(--red-lit); color: var(--
 
 /* responsive */
 @media (max-width: 1200px) {
-  .mid { grid-template-columns: 220px 1fr 300px; }
+  .tb-logo { display: none; }
 }
 @media (max-width: 900px) {
-  .mid { grid-template-columns: 1fr; }
-  .equip-panel, .tabs-panel { display: none; }
+  .bottom-bar { flex-wrap: wrap; gap: 8px; }
+  .player-bars { width: 100%; }
+  .enemy-sprite { height: min(40vh, 340px); }
+  .screen-panel { width: 96vw; }
 }
+
+/* ============ full-screen menu screens (Stage 8) ============ */
+.screen-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: rgba(6, 7, 10, 0.62);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.screen-overlay.open { opacity: 1; }
+
+.screen-panel {
+  width: min(1060px, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #171a23, #101219);
+  border: 1px solid var(--border-lit);
+  border-radius: 8px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(201, 162, 39, 0.06);
+  transform: translateY(10px) scale(0.985);
+  transition: transform 0.16s ease;
+  overflow: hidden;
+}
+.screen-overlay.open .screen-panel { transform: translateY(0) scale(1); }
+
+.screen-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(201, 162, 39, 0.04);
+}
+.screen-title {
+  font-family: var(--font-title);
+  font-size: 20px;
+  letter-spacing: 0.18em;
+  color: var(--gold-lit);
+  text-transform: uppercase;
+  text-shadow: 0 0 16px rgba(201, 162, 39, 0.35);
+}
+.screen-hotkey {
+  font-size: 10px;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 2px 7px;
+  letter-spacing: 0.1em;
+}
+.screen-head-spacer { flex: 1; }
+.screen-close {
+  min-width: 34px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.screen-body {
+  padding: 18px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* hide duplicated in-panel titles when rendered as a screen */
+.screen-body > .panel-title:first-child { display: none; }
+.screen-body > .inv-hint:first-child { margin-top: 0; }
+
+/* ---- rail of screen buttons (bottom right) ---- */
+.screen-rail { display: flex; gap: 6px; }
+.rail-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 46px;
+  padding: 6px 4px 4px;
+  font-size: 15px;
+  line-height: 1;
+}
+.rail-key { font-size: 9px; color: var(--text-dim); letter-spacing: 0.08em; }
+.rail-btn:hover .rail-key { color: var(--gold-lit); }
+
+/* ---- wide layouts inside screens ---- */
+.screen-body .inv-grid {
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 10px;
+}
+.screen-body .inv-cell { aspect-ratio: 1; }
+
+/* equipment screen: slots | rings | stats side by side on wide panels */
+@media (min-width: 760px) {
+  .screen-body .equip-panel {
+    display: grid;
+    grid-template-columns: minmax(240px, 300px) 1fr;
+    column-gap: 26px;
+    align-items: start;
+  }
+  .screen-body .equip-panel > .panel-title { display: none; }
+  .screen-body .equip-grid { grid-column: 1; grid-row: 1 / span 3; grid-template-columns: repeat(2, 1fr); }
+  .screen-body .slots-row { grid-column: 2; }
+  .screen-body .stats-block { grid-column: 2; }
+}
+
+/* shop & spells: two-column card grids */
+@media (min-width: 760px) {
+  .screen-body .shop-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .screen-body .shop-card { margin-bottom: 0; }
+  .screen-body .spell-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .screen-body .spell-row { margin-bottom: 0; }
+  .screen-body .spell-school { grid-column: 1 / -1; }
+}
+.screen-body .spell-icon { width: 52px; height: 52px; }
+.screen-body .spell-name { font-size: 13px; }
+.screen-body .spell-desc { font-size: 11px; }
+
+/* souls screen: cards in a grid */
+@media (min-width: 760px) {
+  .screen-body .soul-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+}
+
+/* ---- stats screen ---- */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+}
+.stats-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px 16px;
+}
+.stats-card-title {
+  font-family: var(--font-title);
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--gold);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+}
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+.stat-label { color: var(--text-dim); }
+.stat-value { font-weight: 600; color: var(--text); }

@@ -12,12 +12,13 @@ export function renderSpells(body, state, ctx) {
   body.appendChild(el('div', 'inv-hint',
     'Spells cost mana and have individual cooldowns. Equip up to 4.'));
 
+  const list = el('div', 'spell-list');
   for (const school of SPELL_SCHOOLS) {
     const info = SCHOOL_INFO[school];
     const head = el('div', 'spell-school', info.name);
     head.style.color = info.color;
     head.style.borderBottomColor = info.color;
-    body.appendChild(head);
+    list.appendChild(head);
 
     for (const spell of SPELLS.filter(s => s.school === school)) {
       const owned = state.spells.owned.includes(spell.id);
@@ -77,7 +78,8 @@ export function renderSpells(body, state, ctx) {
         });
         row.appendChild(btn);
       }
-      body.appendChild(row);
+      list.appendChild(row);
     }
   }
+  body.appendChild(list);
 }

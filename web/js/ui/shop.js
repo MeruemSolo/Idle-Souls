@@ -42,6 +42,7 @@ export function renderShop(body, state, ctx) {
   body.appendChild(el('div', 'inv-hint',
     'Levels are bought with souls and reset when a New Game Plus begins.'));
 
+  const list = el('div', 'shop-list');
   for (const def of STAT_DEFS) {
     const lvl = state.stats[def.key];
     const cost = statCost(def.key, lvl);
@@ -70,6 +71,7 @@ export function renderShop(body, state, ctx) {
       ctx.refresh();
     });
     card.appendChild(btn);
-    body.appendChild(card);
+    list.appendChild(card);
   }
+  body.appendChild(list);
 }

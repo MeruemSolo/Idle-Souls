@@ -11,6 +11,7 @@ import { saveState } from './state.js';
 import { toast } from './ui/toast.js';
 import { SPELLS, SCHOOL_INFO } from './data/spells.js';
 import { sfx } from './audio.js';
+import { isScreenOpen } from './ui/screens.js';
 
 export class Combat {
   constructor(state, refs) {
@@ -58,7 +59,7 @@ export class Combat {
   }
 
   onKey(e) {
-    if (e.repeat || !this.running) return;
+    if (e.repeat || !this.running || isScreenOpen()) return;
     const idx = ['1', '2', '3', '4'].indexOf(e.key);
     if (idx >= 0) this.castSpell(idx);
   }
