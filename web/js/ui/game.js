@@ -12,6 +12,7 @@ import { renderSouls } from './souls.js';
 import { renderShop } from './shop.js';
 import { renderSpells } from './spells.js';
 import { SPELLS, SCHOOL_INFO } from '../data/spells.js';
+import { initAudio, isMuted, setMuted, sfx } from '../audio.js';
 
 const INVENTORY_CAP = 60;
 
@@ -43,6 +44,16 @@ export function renderGame(root, state, { onExitToMenu }) {
   top.appendChild(waveChip);
 
   top.appendChild(el('div', 'tb-spacer'));
+
+  const btnMute = el('button', 'mute-btn', isMuted() ? '🔇' : '🔊');
+  btnMute.title = 'Toggle sound';
+  btnMute.addEventListener('click', () => {
+    initAudio();
+    setMuted(!isMuted());
+    btnMute.textContent = isMuted() ? '🔇' : '🔊';
+    if (!isMuted()) sfx.ui();
+  });
+  top.appendChild(btnMute);
 
   const btnSave = el('button', null, 'Save');
   btnSave.addEventListener('click', () => {
@@ -131,7 +142,7 @@ export function renderGame(root, state, { onExitToMenu }) {
   }
   TAB_DEFS.forEach(([name], i) => {
     const t = el('div', 'tab', name);
-    t.addEventListener('click', () => { activeTab = i; renderActiveTab(); });
+    t.addEventListener('click', () => { activeTab = i; sfx.ui(); renderActiveTab(); });
     tabBar.appendChild(t);
   });
   tabs.appendChild(tabBar);

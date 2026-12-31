@@ -7,6 +7,7 @@ import { CURSED_RINGS } from '../data/rings.js';
 import { makeUniqueWeapon } from '../data/itemgen.js';
 import { uniqueSouls } from '../data/balance.js';
 import { toast } from './toast.js';
+import { sfx } from '../audio.js';
 
 function rewardsTaken(state, uboss) {
   const taken = { weapon: false, ring: false };
@@ -113,9 +114,11 @@ function claim(state, ctx, soulIdx, choice) {
     }
     const weapon = makeUniqueWeapon(ub, state.wave);
     state.inventory.push(weapon);
+    sfx.soul();
     toast({ img: url(m.uniqueWeapons[ub - 1]), title: weapon.name, sub: 'Unique weapon claimed', color: '#ffd700' });
   } else {
     state.cursedRings.push(ub - 1);
+    sfx.soul();
     toast({ img: url(m.cursedRings[ub - 1]), title: CURSED_RINGS[ub - 1].name, sub: 'Cursed ring claimed — equip it in the ring slots', color: '#e05252' });
   }
   state.soulRewards[`${cycle}:${ub}`] = choice;

@@ -2,6 +2,7 @@
 import { el, clear, fmt } from '../util.js';
 import { statCost } from '../data/balance.js';
 import { toast } from './toast.js';
+import { sfx } from '../audio.js';
 
 export const STAT_DEFS = [
   {
@@ -64,6 +65,7 @@ export function renderShop(body, state, ctx) {
       if (state.souls < cost) return;
       state.souls -= cost;
       state.stats[def.key]++;
+      sfx.buy();
       toast({ title: `${def.name} → Lv ${state.stats[def.key]}`, color: def.color });
       ctx.refresh();
     });

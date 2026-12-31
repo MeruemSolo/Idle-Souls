@@ -3,6 +3,7 @@ import { el, clear, fmt } from '../util.js';
 import { url, getManifest } from '../assets.js';
 import { SPELLS, SPELL_SCHOOLS, SCHOOL_INFO, spellSoulCost } from '../data/spells.js';
 import { toast } from './toast.js';
+import { sfx } from '../audio.js';
 
 export function renderSpells(body, state, ctx) {
   clear(body);
@@ -48,6 +49,7 @@ export function renderSpells(body, state, ctx) {
           if (state.souls < cost) return;
           state.souls -= cost;
           state.spells.owned.push(spell.id);
+          sfx.buy();
           toast({ img: url(m.spells[school][spell.id % 5]), title: spell.name, sub: 'Spell learned', color: info.color });
           ctx.refresh();
         });
@@ -57,6 +59,7 @@ export function renderSpells(body, state, ctx) {
         btn.title = 'Unequip';
         btn.addEventListener('click', () => {
           state.spells.equipped[equippedIdx] = null;
+          sfx.ui();
           ctx.refresh();
         });
         row.appendChild(btn);
@@ -69,6 +72,7 @@ export function renderSpells(body, state, ctx) {
             return;
           }
           state.spells.equipped[free] = spell.id;
+          sfx.equip();
           ctx.refresh();
         });
         row.appendChild(btn);

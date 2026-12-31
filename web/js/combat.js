@@ -10,6 +10,7 @@ import {
 import { saveState } from './state.js';
 import { toast } from './ui/toast.js';
 import { SPELLS, SCHOOL_INFO } from './data/spells.js';
+import { sfx } from './audio.js';
 
 export class Combat {
   constructor(state, refs) {
@@ -129,6 +130,7 @@ export class Combat {
 
     r.name.textContent = this.enemy.name;
     r.sub.textContent = this.enemy.sub;
+    r.sprite.style.visibility = '';
     r.sprite.src = url(this.enemy.sprite);
     r.sprite.classList.remove('phase2', 'phase3');
     r.sprite.classList.add('spawn');
@@ -159,6 +161,7 @@ export class Combat {
     }
 
     this.hitEnemy(dmg, crit);
+    if (crit) sfx.crit(); else sfx.hit();
 
     // lifesteal
     const lifesteal = B.playerLifesteal(st);
@@ -272,6 +275,7 @@ export class Combat {
         break;
     }
     this.castFlash(schoolColor);
+    sfx.cast(spell.school);
     this.updatePlayerBars();
     this.updateSpellBar();
   }
@@ -326,6 +330,7 @@ export class Combat {
     const en = this.enemy;
     const m = getManifest();
     st.totalKills++;
+    sfx.kill();
 
     const soulsGain = Math.round(
       (en.kind === 'mob' ? B.mobSouls(st.wave, st.ng)
@@ -382,6 +387,7 @@ export class Combat {
       sub: 'Added to your stash',
       color: B.RARITY_COLORS[rarity],
     });
+    sfx.chest();
     this.refs.renderChests();
   }
 
@@ -399,6 +405,7 @@ export class Combat {
       sub: `${st.ringsCollected.length} / 30 collected`,
       color: B.RARITY_COLORS.legendary,
     });
+    sfx.ring();
   }
 
   dropSoul() {
@@ -415,6 +422,7 @@ export class Combat {
       sub: 'Exchange it in the Souls tab',
       color: B.RARITY_COLORS.unique,
     });
+    sfx.soul();
   }
 
   /* ---------------- NG+ ---------------- */
@@ -422,13 +430,16 @@ export class Combat {
   showNgButton() {
     const r = this.refs;
     this.enemy = null;
+    if (r.combatArea.querySelector('.ng-btn')) return;   // already shown
     r.name.textContent = 'The Void is silent…';
-    r.sub.textContent = 'Final boss defeated';
-    r.sprite.src = '';
+    r.sub.textContent = 'The final soul has fallen';
+    r.sprite.style.visibility = 'hidden';
     r.hpFill.style.width = '0%';
     r.hpText.textContent = '';
+    this.banner('VICTORY', 'The last of the damned is undone');
+    sfx.ng();
     const btn = el('button', 'ng-btn', `Begin NG+${this.state.ng + 1}`);
-    btn.addEventListener('click', () => { btn.remove(); this.doNgPlus(); });
+    btn.addEventListener('click', () => { btn.remove(); sfx.ng(); this.doNgPlus(); });
     r.combatArea.appendChild(btn);
   }
 
@@ -443,6 +454,11 @@ export class Combat {
     for (const k of Object.keys(st.stats)) st.stats[k] = 0;
     this.player.maxHp = B.playerMaxHp(st);
     this.player.hp = this.player.maxHp;
+    this.player.mana = B.playerMaxMana(st);
+    this.cooldowns = {};
+    this.buffs = [];
+    this.updateBuffChips();
+    this.updateSpellBar();
     saveState(st);
     toast({ title: `NG+${st.ng} begins`, sub: 'The damned return, stronger than before', color: '#ffd700' });
     this.spawn();
@@ -456,6 +472,7 @@ export class Combat {
     const dmg = Math.max(1, Math.round(
       B.mitigateDamage(rawDmg * (1 - down), B.playerDefense(st), st.wave)));
     this.player.hp -= dmg;
+    sfx.playerHit();
     this.flashRed();
     const rect = this.refs.hpBarWrap.getBoundingClientRect();
     this.damageNumber(dmg, rect.left + rect.width / 2, rect.top - 4, 'player');
@@ -472,6 +489,7 @@ export class Combat {
     this.player.hp = this.player.maxHp;
     this.player.mana = B.playerMaxMana(st);
     saveState(st);
+    sfx.death();
     this.showDeathOverlay(lost);
     this.enemy = null;
     this.spawn();
@@ -644,6 +662,7 @@ export class Combat {
   }
 
   banner(title, sub) {
+    sfx.banner();
     const b = el('div', 'loc-banner');
     b.appendChild(el('div', 'lb-title', title));
     if (sub) b.appendChild(el('div', 'lb-sub', sub));

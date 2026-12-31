@@ -3,6 +3,11 @@ import { initAssets } from './assets.js';
 import { renderMenu } from './ui/menu.js';
 import { renderGame } from './ui/game.js';
 import { createNewState, loadState, saveState, wipeSave, hasSave } from './state.js';
+import { initAudio, sfx } from './audio.js';
+import { applyOfflineProgress } from './offline.js';
+import { openModal } from './ui/modal.js';
+import { el, fmt, fmtTime } from './util.js';
+import { url, getManifest } from './assets.js';
 
 const screens = {
   loading: document.getElementById('screen-loading'),
@@ -41,7 +46,26 @@ function onNewGame() {
 function onContinue() {
   const st = loadState();
   currentState = st || createNewState();
+  const offline = st ? applyOfflineProgress(st) : null;
+  if (offline) saveState(st);
   showGame();
+  if (offline) showOfflineModal(offline);
+}
+
+function showOfflineModal({ souls, ms, capped }) {
+  const m = getManifest();
+  const box = el('div', 'offline-box');
+  const img = el('img', 'offline-soul');
+  img.src = url(m.souls[0]);
+  box.appendChild(img);
+  box.appendChild(el('div', 'offline-title', 'Welcome back, Ashen One'));
+  box.appendChild(el('div', 'offline-sub',
+    `Your echo kept fighting for ${fmtTime(ms)}${capped ? ' (capped at 12h)' : ''}.`));
+  box.appendChild(el('div', 'offline-gain', `+${fmt(souls)} souls`));
+  const btn = el('button', null, 'Claim');
+  const close = openModal(box, { className: 'offline-modal' });
+  btn.addEventListener('click', () => { sfx.soul(); close(); });
+  box.appendChild(btn);
 }
 
 function showGame() {
@@ -65,6 +89,9 @@ function stopAutosave() {
 }
 
 async function boot() {
+  // WebAudio needs a user gesture before it can start.
+  window.addEventListener('pointerdown', initAudio);
+  window.addEventListener('keydown', initAudio);
   show('loading');
   try {
     await initAssets(setLoading);

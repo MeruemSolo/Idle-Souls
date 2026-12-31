@@ -820,6 +820,36 @@ button.danger:hover:not(:disabled) { border-color: var(--red-lit); color: var(--
   50% { box-shadow: 0 0 14px rgba(74, 125, 224, 0.9); }
 }
 
+/* ============ offline progress modal ============ */
+.offline-box { text-align: center; padding: 10px 6px 4px; }
+.offline-soul {
+  width: 84px; height: 84px; object-fit: contain;
+  filter: drop-shadow(0 0 24px rgba(155, 89, 208, 0.7));
+  animation: soulBob 2.4s ease-in-out infinite;
+}
+@keyframes soulBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+.offline-title {
+  font-family: var(--font-title);
+  font-size: 20px;
+  color: var(--gold-lit);
+  letter-spacing: 0.08em;
+  margin-top: 8px;
+}
+.offline-sub { font-size: 12px; color: var(--text-dim); margin-top: 6px; }
+.offline-gain {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--gold);
+  margin: 12px 0 16px;
+  text-shadow: 0 0 18px rgba(201, 162, 39, 0.5);
+}
+.offline-box button { min-width: 140px; }
+
+.mute-btn { min-width: 42px; padding: 6px 8px; }
+
 /* responsive */
 @media (max-width: 1200px) {
   .mid { grid-template-columns: 220px 1fr 300px; }

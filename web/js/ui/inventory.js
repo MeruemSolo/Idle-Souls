@@ -6,6 +6,7 @@ import { rollChestLoot } from '../data/itemgen.js';
 import { itemIconEl, attachTooltip, describeItem, rarityColor } from './items.js';
 import { openModal } from './modal.js';
 import { toast } from './toast.js';
+import { sfx } from '../audio.js';
 
 export function renderInventory(body, state, ctx) {
   clear(body);
@@ -69,6 +70,7 @@ function openItemDetail(state, ctx, item) {
     const idx = state.inventory.indexOf(item);
     if (idx >= 0) state.inventory.splice(idx, 1);
     state.souls += sellPrice(item);
+    sfx.buy();
     toast({ title: `+${fmt(sellPrice(item))} souls`, sub: item.name });
     close();
     ctx.refresh();
@@ -91,6 +93,7 @@ export function equipItem(state, ctx, item, slotKey) {
   state.equipment[slotKey] = item;
   if (prev) state.inventory.push(prev);
   ctx.refresh();
+  sfx.equip();
   toast({ title: item.name, sub: 'Equipped', color: rarityColor(item) });
 }
 
@@ -107,6 +110,7 @@ export function openChest(state, ctx, chestIdx) {
   const color = RARITY_COLORS[rarity];
 
   state.chests[chestIdx]--;
+  sfx.chestOpen();
   const item = rollChestLoot(chestIdx, state.wave);
 
   const box = el('div', 'chest-open');
@@ -139,6 +143,7 @@ export function openChest(state, ctx, chestIdx) {
 
     const btnTake = el('button', null, 'Take');
     btnTake.addEventListener('click', () => {
+      sfx.equip();
       state.inventory.push(item);
       close();
       ctx.refresh();
