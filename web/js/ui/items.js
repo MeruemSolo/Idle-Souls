@@ -66,7 +66,28 @@ function hideTip() {
   if (tipEl) { tipEl.remove(); tipEl = null; }
 }
 
-function showTip(anchor, item, m) {
+/** Diff lines vs. the currently equipped item (Diablo-style ▲▼). */
+export function compareLines(item, other) {
+  const lines = [];
+  if (!other || other === item) return lines;
+  const isWeapon = (it) => it.kind === 'weapon' || it.kind === 'uweapon';
+  if (isWeapon(item) && isWeapon(other)) {
+    if (item.dmg !== other.dmg) lines.push(diffLine('damage', item.dmg - other.dmg));
+  } else if (item.kind === 'armor' && other.kind === 'armor' && item.slot === other.slot) {
+    if (item.def !== other.def) lines.push(diffLine('defense', item.def - other.def));
+    if (item.hp !== other.hp) lines.push(diffLine('HP', item.hp - other.hp));
+  }
+  return lines;
+}
+
+function diffLine(label, d) {
+  return {
+    text: `${d > 0 ? '▲ +' : '▼ '}${fmt(d)} ${label} vs equipped`,
+    cls: d > 0 ? 'tip-up' : 'tip-down',
+  };
+}
+
+function showTip(anchor, item, m, compareWith = null) {
   hideTip();
   tipEl = el('div', 'tooltip');
   const title = el('div', 'tip-title', item.name);
@@ -77,6 +98,11 @@ function showTip(anchor, item, m) {
     if (l.color) d.style.color = l.color;
     tipEl.appendChild(d);
   });
+  const diffs = compareLines(item, compareWith);
+  if (diffs.length) {
+    tipEl.appendChild(el('div', 'tip-divider'));
+    diffs.forEach(l => tipEl.appendChild(el('div', l.cls, l.text)));
+  }
   document.body.appendChild(tipEl);
 
   const r = anchor.getBoundingClientRect();
@@ -90,7 +116,7 @@ function showTip(anchor, item, m) {
   tipEl.style.top = `${Math.max(8, y)}px`;
 }
 
-export function attachTooltip(elm, item, m) {
-  elm.addEventListener('mouseenter', () => showTip(elm, item, m));
+export function attachTooltip(elm, item, m, getCompare = null) {
+  elm.addEventListener('mouseenter', () => showTip(elm, item, m, getCompare ? getCompare() : null));
   elm.addEventListener('mouseleave', hideTip);
 }

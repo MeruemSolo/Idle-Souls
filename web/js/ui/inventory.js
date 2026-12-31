@@ -31,7 +31,10 @@ export function renderInventory(body, state, ctx) {
   for (const item of sorted) {
     const cell = itemIconEl(item, m, 58);
     cell.classList.add('inv-cell');
-    attachTooltip(cell, item, m);
+    attachTooltip(cell, item, m, () => {
+      if (item.kind === 'armor') return state.equipment[item.slot];
+      return state.equipment.weapon;
+    });
     cell.addEventListener('click', () => openItemDetail(state, ctx, item));
     grid.appendChild(cell);
   }

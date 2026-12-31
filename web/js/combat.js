@@ -12,6 +12,7 @@ import { toast } from './ui/toast.js';
 import { SPELLS, SCHOOL_INFO } from './data/spells.js';
 import { sfx } from './audio.js';
 import { isScreenOpen } from './ui/screens.js';
+import { getSettings } from './settings.js';
 
 export class Combat {
   constructor(state, refs) {
@@ -29,6 +30,8 @@ export class Combat {
     this.dotNumberTimer = 0;
     this.cooldowns = {};              // spellId -> seconds remaining
     this.buffs = [];                  // [{ stat, pct, remaining }]
+    this.trauma = 0;                  // screen shake energy 0..1 (decays in real time)
+    this.hitStop = 0;                 // seconds of frozen simulation (juice)
     this._boundClick = (e) => this.onEnemyClick(e);
     this._boundKeys = (e) => this.onKey(e);
   }
@@ -43,9 +46,15 @@ export class Combat {
     this.last = performance.now();
     const loop = (t) => {
       if (!this.running) return;
-      const dt = Math.min(0.1, (t - this.last) / 1000);
+      const realDt = Math.min(0.1, (t - this.last) / 1000);
       this.last = t;
+      let dt = realDt;
+      if (this.hitStop > 0) {           // freeze the sim, keep real-time decay
+        this.hitStop -= realDt;
+        dt = 0;
+      }
       this.tick(dt);
+      this.decayShake(realDt);
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
@@ -177,6 +186,9 @@ export class Combat {
     const x = (e.clientX || rect.width / 2) - rect.left;
     const y = (e.clientY || rect.height / 2) - rect.top;
     this.damageNumber(dmg, x, y, crit ? 'crit' : 'hit');
+    this.addTrauma(crit ? 0.22 : 0.09);
+    if (crit) this.stopTime(0.045);
+    this.spawnParticles(x, y, crit ? '#ffd75a' : '#d8cdbb', crit ? 12 : 5, crit ? 110 : 60);
   }
 
   addDot(type, totalDamage, duration) {
@@ -236,6 +248,7 @@ export class Combat {
           this.hitEnemy(dmg);
           this.damageNumber(dmg, cx, cy, isCrit ? 'crit' : 'hit');
           this.flashSprite();
+          this.spawnParticles(cx, cy, schoolColor, 14, 120);
         }
         if (fx.healPct) this.healPlayer(dmg * fx.healPct / 100);
         if (fx.stun && this.enemy) this.enemy.frozen = Math.max(this.enemy.frozen || 0, fx.stun);
@@ -269,6 +282,7 @@ export class Combat {
           const dmg = dmgBase * (fx.mult || 0);
           if (dmg > 0) { this.hitEnemy(dmg); this.damageNumber(dmg, cx, cy, 'hit'); }
           this.refs.sprite.classList.add('frozen');
+          this.spawnParticles(cx, cy, schoolColor, 12, 100);
         }
         break;
       }
@@ -293,6 +307,7 @@ export class Combat {
   }
 
   castFlash(color) {
+    if (getSettings().reduceFlash) return;
     const f = this.refs.spellFlash;
     f.style.boxShadow = `inset 0 0 90px ${color}`;
     f.classList.add('on');
@@ -332,6 +347,12 @@ export class Combat {
     const m = getManifest();
     st.totalKills++;
     sfx.kill();
+    const kc = this.spriteCenter();
+    const big = en.kind !== 'mob';
+    this.addTrauma(big ? 0.55 : 0.26);
+    this.stopTime(big ? 0.12 : 0.05);
+    this.spawnParticles(kc.x, kc.y, big ? '#ffd75a' : '#c9b48a', big ? 26 : 10, big ? 150 : 90);
+    this.soulWisp();
 
     const soulsGain = Math.round(
       (en.kind === 'mob' ? B.mobSouls(st.wave, st.ng)
@@ -474,6 +495,7 @@ export class Combat {
       B.mitigateDamage(rawDmg * (1 - down), B.playerDefense(st), st.wave)));
     this.player.hp -= dmg;
     sfx.playerHit();
+    this.addTrauma(0.32);
     this.flashRed();
     const rect = this.refs.hpBarWrap.getBoundingClientRect();
     this.damageNumber(dmg, rect.left + rect.width / 2, rect.top - 4, 'player');
@@ -491,6 +513,8 @@ export class Combat {
     this.player.mana = B.playerMaxMana(st);
     saveState(st);
     sfx.death();
+    this.addTrauma(0.85);
+    this.stopTime(0.12);
     this.showDeathOverlay(lost);
     this.enemy = null;
     this.spawn();
@@ -604,6 +628,86 @@ export class Combat {
     }
   }
 
+  /* ---------------- juice (game feel) ---------------- */
+
+  addTrauma(x) { this.trauma = Math.min(1, this.trauma + x); }
+  stopTime(sec) { this.hitStop = Math.max(this.hitStop, sec); }
+
+  decayShake(realDt) {
+    if (this.trauma <= 0) return;
+    this.trauma = Math.max(0, this.trauma - realDt * 1.7);
+    const strength = getSettings().shake;
+    const mag = strength * this.trauma * this.trauma * 13;
+    if (mag < 0.08) {
+      this.refs.combatArea.style.transform = '';
+      return;
+    }
+    const dx = (Math.random() * 2 - 1) * mag;
+    const dy = (Math.random() * 2 - 1) * mag;
+    const rot = (Math.random() * 2 - 1) * mag * 0.04;
+    this.refs.combatArea.style.transform = `translate(${dx}px, ${dy}px) rotate(${rot}deg)`;
+  }
+
+  spriteCenter() {
+    const r = this.refs;
+    const rect = r.sprite.getBoundingClientRect();
+    const area = r.combatArea.getBoundingClientRect();
+    return { x: rect.left - area.left + rect.width / 2, y: rect.top - area.top + rect.height / 2 };
+  }
+
+  spawnParticles(x, y, color, count = 8, spread = 90) {
+    const area = this.refs.combatArea;
+    for (let i = 0; i < count; i++) {
+      const p = el('div', 'particle');
+      const size = 3 + Math.random() * 5;
+      p.style.width = `${size}px`;
+      p.style.height = `${size}px`;
+      p.style.background = color;
+      p.style.boxShadow = `0 0 6px ${color}`;
+      p.style.left = `${x}px`;
+      p.style.top = `${y}px`;
+      area.appendChild(p);
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 30 + Math.random() * spread;
+      const dx = Math.cos(ang) * dist;
+      const dy = Math.sin(ang) * dist - 26;
+      if (typeof p.animate === 'function') {
+        const a = p.animate(
+          [{ transform: 'translate(0,0) scale(1)', opacity: 1 },
+           { transform: `translate(${dx}px, ${dy}px) scale(0.2)`, opacity: 0 }],
+          { duration: 360 + Math.random() * 340, easing: 'cubic-bezier(.1,.7,.3,1)' });
+        a.onfinish = () => p.remove();
+      } else {
+        setTimeout(() => p.remove(), 400);
+      }
+    }
+  }
+
+  /** A wisp of souls flies from the fallen enemy to the souls counter. */
+  soulWisp() {
+    const r = this.refs;
+    if (!r.soulsVal) return;
+    const c = this.spriteCenter();
+    const area = r.combatArea.getBoundingClientRect();
+    const to = r.soulsVal.getBoundingClientRect();
+    const w = el('div', 'soul-wisp');
+    w.style.left = `${c.x}px`;
+    w.style.top = `${c.y}px`;
+    r.combatArea.appendChild(w);
+    const dx = (to.left - area.left + to.width / 2) - c.x;
+    const dy = (to.top - area.top + to.height / 2) - c.y;
+    if (typeof w.animate === 'function') {
+      const a = w.animate(
+        [{ transform: 'translate(0,0) scale(1)', opacity: 0.95 },
+         { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 70}px) scale(1.25)`, opacity: 1, offset: 0.4 },
+         { transform: `translate(${dx}px, ${dy}px) scale(0.35)`, opacity: 0.15 }],
+        { duration: 620, easing: 'cubic-bezier(.3,.6,.4,1)' });
+      a.onfinish = () => w.remove();
+    } else {
+      setTimeout(() => w.remove(), 620);
+    }
+  }
+
   /* ---------------- UI helpers ---------------- */
 
   updateEnemyBar() {
@@ -652,14 +756,11 @@ export class Combat {
   }
 
   flashRed() {
+    if (getSettings().reduceFlash) return;
     const f = this.refs.flash;
     f.classList.add('on');
-    this.refs.combatArea.classList.add('shake');
     clearTimeout(this._redT);
-    this._redT = setTimeout(() => {
-      f.classList.remove('on');
-      this.refs.combatArea.classList.remove('shake');
-    }, 200);
+    this._redT = setTimeout(() => f.classList.remove('on'), 200);
   }
 
   banner(title, sub) {

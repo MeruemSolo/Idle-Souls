@@ -1,11 +1,11 @@
 // Procedural WebAudio sound effects — synthesized, no audio files, no music.
 
-const MUTE_KEY = 'idle-souls-muted';
+import { getSettings, setSetting } from './settings.js';
+
+const BASE_GAIN = 0.42;
 
 let ctx = null;
 let master = null;
-let muted = false;
-try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { /* ignore */ }
 
 const lastPlayed = {};      // throttle repeats per effect name
 
@@ -15,19 +15,20 @@ export function initAudio() {
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
-    master.gain.value = 0.42;
+    master.gain.value = BASE_GAIN * getSettings().volume;
     master.connect(ctx.destination);
   } catch (e) { ctx = null; }
 }
 
-export function isMuted() { return muted; }
-export function setMuted(v) {
-  muted = !!v;
-  try { localStorage.setItem(MUTE_KEY, v ? '1' : '0'); } catch (e) { /* ignore */ }
+export function isMuted() { return getSettings().muted; }
+export function setMuted(v) { setSetting('muted', !!v); }
+export function setVolume(v) {
+  setSetting('volume', Math.max(0, Math.min(1, v)));
+  if (master) master.gain.value = BASE_GAIN * getSettings().volume;
 }
 
 function ready(name, minGap = 0.045) {
-  if (!ctx || muted) return false;
+  if (!ctx || getSettings().muted) return false;
   const now = ctx.currentTime;
   if (lastPlayed[name] && now - lastPlayed[name] < minGap) return false;
   lastPlayed[name] = now;

@@ -12,6 +12,7 @@ import { renderSouls } from './souls.js';
 import { renderShop } from './shop.js';
 import { renderSpells } from './spells.js';
 import { renderStatsScreen } from './statsScreen.js';
+import { renderSettingsScreen } from './settingsScreen.js';
 import { initScreens, openScreen, closeScreen, refreshOpenScreen } from './screens.js';
 import { SPELLS, SCHOOL_INFO } from '../data/spells.js';
 import { initAudio, isMuted, setMuted, sfx } from '../audio.js';
@@ -129,6 +130,9 @@ export function renderGame(root, state, { onExitToMenu }) {
     { key: 'k', name: 'spells', title: 'Spells', icon: '✦', render: (b) => renderSpells(b, state, ctx) },
     { key: 'n', name: 'souls', title: 'Boss Souls', icon: '◉', render: (b) => renderSouls(b, state, ctx) },
     { key: 't', name: 'stats', title: 'Statistics', icon: '📜', render: (b) => renderStatsScreen(b, state) },
+    { key: 'g', name: 'settings', title: 'Settings', icon: '⚙', render: (b) => renderSettingsScreen(b, state, ctx, {
+      onWipe: () => { closeScreen(true); combatEngine.stop(); onExitToMenu(); },
+    }) },
   ];
 
   window.addEventListener('keydown', (e) => {

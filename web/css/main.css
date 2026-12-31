@@ -1018,3 +1018,63 @@ button.danger:hover:not(:disabled) { border-color: var(--red-lit); color: var(--
 }
 .stat-label { color: var(--text-dim); }
 .stat-value { font-weight: 600; color: var(--text); }
+
+/* ============ juice: particles & wisps (Stage 8b) ============ */
+.particle {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 8;
+}
+.soul-wisp {
+  position: absolute;
+  width: 14px; height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffe9a8, #c9a227 65%, transparent 75%);
+  box-shadow: 0 0 14px rgba(255, 217, 122, 0.9);
+  pointer-events: none;
+  z-index: 9;
+}
+
+/* punchier damage numbers */
+.dmg-num.crit { animation: floatUp 0.9s ease-out forwards, critPop 0.22s ease-out; }
+@keyframes critPop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.45); }
+  100% { transform: scale(1); }
+}
+
+/* button micro-feedback */
+button { transition: transform 0.06s ease, border-color 0.15s, box-shadow 0.15s, background 0.15s; }
+button:active:not(:disabled) { transform: scale(0.94); }
+
+/* ============ compare tooltips ============ */
+.tip-divider { border-top: 1px solid var(--border); margin: 6px 0 2px; }
+.tip-up { color: #6adf8f; font-weight: 600; }
+.tip-down { color: #e05252; font-weight: 600; }
+
+/* ============ settings screen ============ */
+.settings-wrap { max-width: 560px; margin: 0 auto; }
+.settings-wrap .stats-card-title { margin-top: 18px; }
+.settings-wrap .stats-card-title:first-child { margin-top: 0; }
+.set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 10px 2px;
+  border-bottom: 1px solid rgba(42, 46, 58, 0.5);
+}
+.set-row:last-of-type { border-bottom: none; }
+.set-label { font-size: 14px; }
+.set-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+.set-slider { width: 200px; accent-color: var(--gold); }
+.set-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--gold); }
+.set-seg { display: flex; gap: 4px; }
+.seg-btn { padding: 6px 14px; font-size: 11px; }
+.seg-btn.active {
+  border-color: var(--gold);
+  color: var(--gold-lit);
+  background: rgba(201, 162, 39, 0.12);
+}
