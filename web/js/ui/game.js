@@ -1,23 +1,20 @@
 // Game screen: full-bleed combat arena, overlay HUD, full-screen menu screens.
 import { el, clear, fmt } from '../util.js';
 import { url, getManifest } from '../assets.js';
-import { RARITIES, RARITY_COLORS, refreshAggregation } from '../data/balance.js';
+import { refreshAggregation } from '../data/balance.js';
 import { saveState } from '../state.js';
 import { TOTAL_WAVES } from '../data/locations.js';
 import { Combat } from '../combat.js';
 import { initToasts, toast } from './toast.js';
-import { renderEquipPanel } from './equipPanel.js';
-import { renderInventory, openChest } from './inventory.js';
+import { renderCharacterScreen } from './characterScreen.js';
 import { renderSouls } from './souls.js';
 import { renderShop } from './shop.js';
 import { renderSpells } from './spells.js';
 import { renderStatsScreen } from './statsScreen.js';
 import { renderSettingsScreen } from './settingsScreen.js';
-import { initScreens, openScreen, closeScreen, refreshOpenScreen } from './screens.js';
+import { initScreens, openScreen, closeScreen, isScreenOpen, openScreenName, refreshOpenScreen } from './screens.js';
 import { SPELLS, SCHOOL_INFO } from '../data/spells.js';
 import { initAudio, isMuted, setMuted, sfx } from '../audio.js';
-
-const INVENTORY_CAP = 60;
 
 export function renderGame(root, state, { onExitToMenu }) {
   root.innerHTML = '';
@@ -57,6 +54,8 @@ export function renderGame(root, state, { onExitToMenu }) {
   combat.appendChild(el('div', 'combat-hint', 'Click the enemy to strike'));
   refs.spellFlash = el('div', 'combat-flash spell-flash');
   combat.appendChild(refs.spellFlash);
+  refs.pausedBadge = el('div', 'pause-badge', '❚❚  PAUSED');
+  combat.appendChild(refs.pausedBadge);
   initToasts(combat);
   root.appendChild(combat);
 
@@ -83,6 +82,19 @@ export function renderGame(root, state, { onExitToMenu }) {
 
   top.appendChild(el('div', 'tb-spacer'));
 
+  const togglePause = () => {
+    const c = ctx.combat;
+    if (!c) return;
+    if (c.paused) { c.setPaused(false); sfx.ui(); return; }
+    if (!c.canPause()) { ctx.toastWarn('No respite — a boss fight cannot be paused'); return; }
+    c.setPaused(true);
+    sfx.ui();
+  };
+  const btnPause = el('button', null, '⏸');
+  btnPause.title = 'Pause (P) — not during boss fights';
+  btnPause.addEventListener('click', togglePause);
+  top.appendChild(btnPause);
+
   const btnMute = el('button', 'mute-btn', isMuted() ? '🔇' : '🔊');
   btnMute.title = 'Toggle sound';
   btnMute.addEventListener('click', () => {
@@ -106,7 +118,6 @@ export function renderGame(root, state, { onExitToMenu }) {
 
   /* ---------------- shared context ---------------- */
   const ctx = {
-    INVENTORY_CAP,
     state,
     refs,
     combat: null,
@@ -122,10 +133,20 @@ export function renderGame(root, state, { onExitToMenu }) {
   };
 
   /* ---------------- screens ---------------- */
-  initScreens(root);
+  initScreens(root, {
+    onOpenChange: (open) => {
+      const c = ctx.combat;
+      if (!c) return;
+      if (open) {
+        if (c.canPause()) c.setPaused(true);
+        else toast({ title: '⚔ The boss grants no respite', sub: 'Combat continues — no pause', color: '#e05252' });
+      } else {
+        c.setPaused(false);
+      }
+    },
+  });
   const SCREENS = [
-    { key: 'e', name: 'equipment', title: 'Equipment', icon: '⚔', render: (b) => renderEquipPanel(b, state, ctx) },
-    { key: 'i', name: 'inventory', title: 'Inventory', icon: '🎒', render: (b) => renderInventory(b, state, ctx) },
+    { key: 'e', alias: 'i', name: 'character', title: 'Character', icon: '⚔', render: (b) => renderCharacterScreen(b, state, ctx) },
     { key: 'b', name: 'shop', title: 'Shop', icon: '⚖', render: (b) => renderShop(b, state, ctx) },
     { key: 'k', name: 'spells', title: 'Spells', icon: '✦', render: (b) => renderSpells(b, state, ctx) },
     { key: 'n', name: 'souls', title: 'Boss Souls', icon: '◉', render: (b) => renderSouls(b, state, ctx) },
@@ -138,7 +159,8 @@ export function renderGame(root, state, { onExitToMenu }) {
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
-    const def = SCREENS.find(s => s.key === k);
+    if (k === 'p' || (k === 'escape' && !isScreenOpen())) { togglePause(); return; }
+    const def = SCREENS.find(s => s.key === k || s.alias === k);
     if (def) openScreen(def.name, def.title, def.key.toUpperCase(), def.render);
   });
 
@@ -195,25 +217,9 @@ export function renderGame(root, state, { onExitToMenu }) {
   refs.renderSpellBar();
   bottom.appendChild(spellBar);
 
-  const chestBar = el('div', 'chest-bar');
   refs.renderChests = () => {
-    clear(chestBar);
-    state.chests.forEach((count, idx) => {
-      if (!count) return;
-      const slot = el('div', 'chest-slot');
-      const img = el('img');
-      img.src = url(m.chests[idx]);
-      img.draggable = false;
-      slot.appendChild(img);
-      slot.appendChild(el('span', 'chest-count', `${count}`));
-      slot.style.cursor = 'pointer';
-      slot.title = `Open ${RARITIES[idx]} chest ×${count}`;
-      slot.addEventListener('click', () => openChest(state, ctx, idx));
-      chestBar.appendChild(slot);
-    });
+    if (openScreenName() === 'character') refreshOpenScreen();
   };
-  refs.renderChests();
-  bottom.appendChild(chestBar);
 
   bottom.appendChild(el('div', 'tb-spacer'));
 

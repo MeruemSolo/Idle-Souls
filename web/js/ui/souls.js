@@ -110,10 +110,6 @@ function claim(state, ctx, soulIdx, choice) {
   const m = getManifest();
 
   if (choice === 'weapon') {
-    if (state.inventory.length >= ctx.INVENTORY_CAP) {
-      ctx.toastWarn('Inventory is full — sell some items first');
-      return;
-    }
     const weapon = makeUniqueWeapon(ub, state.wave);
     state.inventory.push(weapon);
     sfx.soul();

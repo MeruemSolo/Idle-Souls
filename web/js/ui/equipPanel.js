@@ -223,10 +223,6 @@ function unequipModal(state, ctx, key) {
   const btnRow = el('div', 'detail-buttons');
   const btnUnequip = el('button', null, 'Unequip');
   btnUnequip.addEventListener('click', () => {
-    if (state.inventory.length >= ctx.INVENTORY_CAP) {
-      ctx.toastWarn('Inventory is full');
-      return;
-    }
     state.equipment[key] = null;
     state.inventory.push(item);
     close();

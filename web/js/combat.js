@@ -32,6 +32,7 @@ export class Combat {
     this.buffs = [];                  // [{ stat, pct, remaining }]
     this.trauma = 0;                  // screen shake energy 0..1 (decays in real time)
     this.hitStop = 0;                 // seconds of frozen simulation (juice)
+    this.paused = false;              // mob fights only — bosses never wait
     this._boundClick = (e) => this.onEnemyClick(e);
     this._boundKeys = (e) => this.onKey(e);
   }
@@ -65,6 +66,14 @@ export class Combat {
     cancelAnimationFrame(this.raf);
     this.refs.combatArea.removeEventListener('pointerdown', this._boundClick);
     window.removeEventListener('keydown', this._boundKeys);
+  }
+
+  /** Pause is mercy — granted only against common monsters. */
+  canPause() { return !this.enemy || this.enemy.kind === 'mob'; }
+
+  setPaused(v) {
+    this.paused = !!v;
+    if (this.refs.pausedBadge) this.refs.pausedBadge.classList.toggle('show', this.paused);
   }
 
   onKey(e) {
@@ -127,6 +136,7 @@ export class Combat {
     if (st.ngPlusReady) { this.showNgButton(); return; }
 
     this.enemy = this.makeEnemy();
+    if (this.paused && !this.canPause()) this.setPaused(false);   // bosses break the rest
 
     // location background swap
     const loc = LOCATIONS[locationIndexForWave(st.wave)];
@@ -523,6 +533,7 @@ export class Combat {
   /* ---------------- per-frame ---------------- */
 
   tick(dt) {
+    if (this.paused) { this.updatePlayerBars(); return; }
     const st = this.state;
     const en = this.enemy;
 

@@ -13,7 +13,7 @@ export function renderInventory(body, state, ctx) {
   const m = getManifest();
 
   const head = el('div', 'inv-head');
-  head.appendChild(el('span', null, `${state.inventory.length} / ${ctx.INVENTORY_CAP} items`));
+  head.appendChild(el('span', null, `${state.inventory.length} items`));
   const hint = el('span', 'inv-hint', 'Click an item to equip or sell');
   head.appendChild(hint);
   body.appendChild(head);
@@ -104,10 +104,6 @@ export function equipItem(state, ctx, item, slotKey) {
 
 export function openChest(state, ctx, chestIdx) {
   if ((state.chests[chestIdx] || 0) <= 0) return;
-  if (state.inventory.length >= ctx.INVENTORY_CAP) {
-    ctx.toastWarn('Inventory is full — sell some items first');
-    return;
-  }
   const m = getManifest();
   const rarity = RARITIES[chestIdx];
   const color = RARITY_COLORS[rarity];

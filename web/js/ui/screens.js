@@ -6,12 +6,14 @@ import { sfx } from '../audio.js';
 
 let host = null;
 let current = null;        // { name, root, body, renderBody }
+let onOpenChange = null;   // (isOpen) => void — game hooks pause here
 
-export function initScreens(hostEl) {
+export function initScreens(hostEl, { onOpenChange: cb } = {}) {
   host = hostEl;
+  onOpenChange = cb || null;
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && current) {
-      e.stopPropagation();
+      e.stopImmediatePropagation();
       closeScreen();
     }
   });
@@ -48,6 +50,7 @@ export function openScreen(name, title, hotkey, renderBody) {
   renderBody(body);
   host.appendChild(root);
   requestAnimationFrame(() => root.classList.add('open'));
+  if (onOpenChange) onOpenChange(true);
 }
 
 export function closeScreen(silent = false) {
@@ -57,6 +60,7 @@ export function closeScreen(silent = false) {
   root.classList.remove('open');
   setTimeout(() => root.remove(), 140);
   if (!silent) sfx.ui();
+  if (!silent && onOpenChange) onOpenChange(false);
 }
 
 /** Re-render the open screen's body (after state changes). */
