@@ -35,7 +35,7 @@ export function createNewState() {
       equipped: [null, null, null, null],         // spell ids
     },
     inventory: [],              // item instances (weapons/armor)
-    chests: [],                 // unopened chests: rarity index 0..6
+    chests: [0, 0, 0, 0, 0, 0, 0],   // unopened chests per rarity index 0..6
     ringsCollected: [],         // normal ring ids already dropped (0..29)
     bossSouls: [],              // unique boss ids (1..10) whose soul is held
     soulRewards: {},            // `${ngCycle}:${ubossId}` -> 'weapon' | 'ring'
@@ -66,22 +66,4 @@ export function saveState(st) {
 
 export function wipeSave() {
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
-}
-
-/**
- * Fully derived combat numbers from state.
- * Stub for Stage 2 — real formulas arrive with items/balance in Stages 3–4.
- */
-export function derivedStats(st) {
-  return {
-    maxHp: 100,
-    maxMana: 50 + st.stats.mana * 5,
-    manaRegen: 2 + st.stats.meditation * 0.5,
-    clickDamage: 5 * (1 + st.stats.power * 0.06),
-    critChance: 5 + st.stats.crit * 0.5,
-    critMult: 2,
-    defense: 0,
-    chestChance: Math.min(0.05 + st.stats.luck * 0.0025, 0.10),
-    soulGain: 1 + st.stats.soulreap * 0.05,
-  };
 }

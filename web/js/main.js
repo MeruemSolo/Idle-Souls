@@ -11,6 +11,7 @@ const screens = {
 };
 
 let currentState = null;
+let currentGame = null;
 let autosaveTimer = null;
 
 function show(name) {
@@ -25,6 +26,7 @@ function setLoading(done, total) {
 
 function showMenu() {
   stopAutosave();
+  if (currentGame) { currentGame.stop(); currentGame = null; }
   renderMenu(screens.menu, { onNewGame, onContinue });
   show('menu');
 }
@@ -43,7 +45,7 @@ function onContinue() {
 }
 
 function showGame() {
-  renderGame(screens.game, currentState, { onExitToMenu: showMenu });
+  currentGame = renderGame(screens.game, currentState, { onExitToMenu: showMenu });
   show('game');
   startAutosave();
 }

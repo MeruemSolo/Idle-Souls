@@ -426,6 +426,142 @@ button.danger:hover:not(:disabled) { border-color: var(--red-lit); color: var(--
 ::-webkit-scrollbar-thumb { background: var(--border-lit); border-radius: 5px; border: 2px solid var(--bg-2); }
 ::-webkit-scrollbar-thumb:hover { background: var(--gold); }
 
+/* ============ combat FX ============ */
+.dmg-num {
+  position: absolute;
+  font-weight: 700;
+  font-size: 18px;
+  color: #fff;
+  text-shadow: 0 2px 4px #000;
+  pointer-events: none;
+  animation: floatUp 0.9s ease-out forwards;
+  z-index: 6;
+}
+.dmg-num.crit { color: var(--gold-lit); font-size: 27px; text-shadow: 0 0 12px rgba(240, 201, 74, 0.6), 0 2px 4px #000; }
+.dmg-num.poison { color: #7ddf7d; font-size: 13px; }
+.dmg-num.bleed { color: #e05252; font-size: 13px; }
+.dmg-num.player { color: #ff8b8b; font-size: 15px; }
+@keyframes floatUp {
+  0% { opacity: 0; transform: translateY(6px) scale(0.8); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-46px) scale(1.02); }
+}
+
+.enemy-sprite.spawn { animation: spawnIn 0.38s ease-out, enemyFloat 3.2s ease-in-out 0.4s infinite; }
+@keyframes spawnIn {
+  from { opacity: 0; transform: scale(0.82); }
+  to { opacity: 1; transform: scale(1); }
+}
+.enemy-sprite.phase2 { filter: drop-shadow(0 0 18px rgba(224, 82, 82, 0.55)) saturate(1.2); }
+.enemy-sprite.phase3 { filter: drop-shadow(0 0 26px rgba(155, 89, 208, 0.7)) saturate(1.35) brightness(1.08); }
+
+.combat-flash {
+  position: absolute; inset: 0;
+  box-shadow: inset 0 0 110px rgba(224, 50, 50, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+  z-index: 5;
+}
+.combat-flash.on { opacity: 1; transition: opacity 0.05s; }
+
+.combat-area.shake { animation: shakeIt 0.22s linear; }
+@keyframes shakeIt {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-4px, 2px); }
+  50% { transform: translate(3px, -2px); }
+  75% { transform: translate(-2px, -1px); }
+}
+
+.loc-banner {
+  position: absolute;
+  top: 12%;
+  left: 0; right: 0;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: all 0.5s ease;
+  pointer-events: none;
+  z-index: 7;
+}
+.loc-banner.show { opacity: 1; transform: translateY(0); }
+.lb-title {
+  font-family: var(--font-title);
+  font-size: 34px;
+  letter-spacing: 0.25em;
+  color: var(--gold);
+  text-shadow: 0 0 24px rgba(201, 162, 39, 0.5), 0 3px 10px #000;
+}
+.lb-sub { font-size: 12px; letter-spacing: 0.3em; color: var(--text-dim); text-transform: uppercase; margin-top: 6px; }
+
+.death-overlay {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  background: rgba(5, 2, 2, 0.88);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  z-index: 8;
+}
+.death-overlay.show { opacity: 1; }
+.death-title {
+  font-family: var(--font-title);
+  font-size: 58px;
+  letter-spacing: 0.3em;
+  color: var(--red-lit);
+  text-shadow: 0 0 40px rgba(224, 82, 82, 0.5), 0 4px 14px #000;
+}
+.death-sub { margin-top: 14px; color: var(--text-dim); letter-spacing: 0.15em; font-size: 13px; }
+
+.ng-btn {
+  position: absolute;
+  bottom: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 20px;
+  padding: 16px 42px;
+  border-color: var(--gold);
+  color: var(--gold-lit);
+  background: linear-gradient(180deg, #2c2410, #191407);
+  box-shadow: 0 0 30px rgba(201, 162, 39, 0.35);
+  z-index: 7;
+  animation: ngPulse 2s ease-in-out infinite;
+}
+@keyframes ngPulse {
+  0%, 100% { box-shadow: 0 0 18px rgba(201, 162, 39, 0.25); }
+  50% { box-shadow: 0 0 42px rgba(201, 162, 39, 0.55); }
+}
+
+/* toasts */
+.toast-container {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 9;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(18, 20, 27, 0.92);
+  border: 1px solid var(--border-lit);
+  border-left-width: 3px;
+  border-radius: 4px;
+  padding: 8px 16px 8px 10px;
+  animation: toastIn 0.28s ease;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+.toast.out { opacity: 0; transform: translateY(-8px); }
+.toast img { width: 34px; height: 34px; object-fit: contain; }
+.toast-title { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; }
+.toast-sub { font-size: 11px; color: var(--text-dim); }
+
 /* responsive */
 @media (max-width: 1200px) {
   .mid { grid-template-columns: 220px 1fr 300px; }

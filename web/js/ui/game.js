@@ -1,11 +1,14 @@
-// Game screen: layout, top bar, equipment panel, combat area, tabs, bottom bar.
+// Game screen: layout + live combat wiring.
 import { el, clear, fmt } from '../util.js';
 import { url, getManifest } from '../assets.js';
-import { derivedStats, saveState } from '../state.js';
+import { derivedStats } from '../data/balance.js';
+import { RARITIES, RARITY_COLORS } from '../data/balance.js';
+import { saveState } from '../state.js';
 import {
-  LOCATIONS, locationIndexForWave, waveInLocation,
-  isBossWave, isUniqueBossWave, bossIndexForWave,
+  LOCATIONS, locationIndexForWave, TOTAL_WAVES,
 } from '../data/locations.js';
+import { Combat } from '../combat.js';
+import { initToasts } from './toast.js';
 
 const SLOT_LABELS = {
   weapon: 'Weapon', helmet: 'Helmet', chestplate: 'Chestplate',
@@ -16,34 +19,38 @@ export function renderGame(root, state, { onExitToMenu }) {
   root.innerHTML = '';
   const m = getManifest();
   const derived = derivedStats(state);
+  const refs = {};
 
   /* ---------------- top bar ---------------- */
   const top = el('div', 'topbar');
   top.appendChild(el('div', 'tb-logo', 'IDLE SOULS'));
-
-  const loc = LOCATIONS[locationIndexForWave(state.wave)];
 
   const soulsChip = el('div', 'chip');
   const soulImg = el('img');
   soulImg.src = url(m.souls[0]);
   soulsChip.appendChild(soulImg);
   soulsChip.appendChild(el('span', 'lbl', 'Souls'));
-  const soulsVal = el('span', 'val', fmt(state.souls));
-  soulsChip.appendChild(soulsVal);
+  refs.soulsVal = el('span', 'val', fmt(state.souls));
+  soulsChip.appendChild(refs.soulsVal);
   top.appendChild(soulsChip);
 
   const waveChip = el('div', 'chip wave');
   waveChip.appendChild(el('span', 'lbl', 'Wave'));
-  waveChip.appendChild(el('span', 'val', `${state.wave} / 1000`));
-  waveChip.appendChild(el('span', 'lbl', `· ${loc.name}${state.ng > 0 ? ` · NG+${state.ng}` : ''}`));
+  refs.waveVal = el('span', 'val', `${state.wave} / ${TOTAL_WAVES}`);
+  refs.locVal = el('span', 'lbl', '');
+  waveChip.appendChild(refs.waveVal);
+  waveChip.appendChild(refs.locVal);
   top.appendChild(waveChip);
 
   top.appendChild(el('div', 'tb-spacer'));
 
   const btnSave = el('button', null, 'Save');
-  btnSave.addEventListener('click', () => { saveState(state); btnSave.textContent = 'Saved ✓'; setTimeout(() => { btnSave.textContent = 'Save'; }, 1200); });
+  btnSave.addEventListener('click', () => {
+    saveState(state);
+    btnSave.textContent = 'Saved ✓';
+    setTimeout(() => { btnSave.textContent = 'Save'; }, 1200);
+  });
   const btnMenu = el('button', null, 'Menu');
-  btnMenu.addEventListener('click', () => { saveState(state); onExitToMenu(); });
   top.appendChild(btnSave);
   top.appendChild(btnMenu);
   root.appendChild(top);
@@ -54,7 +61,6 @@ export function renderGame(root, state, { onExitToMenu }) {
   // equipment panel
   const equip = el('aside', 'equip-panel');
   equip.appendChild(el('div', 'panel-title', 'Equipment'));
-
   const grid = el('div', 'equip-grid');
   for (const key of ['weapon', 'helmet', 'chestplate', 'gauntlets', 'greaves']) {
     const slot = el('div', 'slot empty');
@@ -66,7 +72,7 @@ export function renderGame(root, state, { onExitToMenu }) {
   }
   equip.appendChild(grid);
 
-  equip.appendChild(el('div', 'panel-title', 'Rings'));
+  equip.appendChild(el('div', 'panel-title', `Rings · ${state.ringsCollected.length}/30`));
   const ringRow = el('div', 'slots-row');
   for (let i = 0; i < 4; i++) ringRow.appendChild(ringSlot(m, `Ring ${i + 1}`));
   equip.appendChild(ringRow);
@@ -96,46 +102,34 @@ export function renderGame(root, state, { onExitToMenu }) {
 
   // combat area
   const combat = el('main', 'combat-area');
-  const bg = el('div', 'loc-bg');
-  bg.style.backgroundImage = `url(${url(loc.bg)})`;
-  combat.appendChild(bg);
+  refs.combatArea = combat;
+  refs.bg = el('div', 'loc-bg');
+  combat.appendChild(refs.bg);
   combat.appendChild(el('div', 'combat-vignette'));
+  refs.flash = el('div', 'combat-flash');
+  combat.appendChild(refs.flash);
 
   const wrap = el('div', 'enemy-wrap');
   const plate = el('div', 'enemy-nameplate');
-  const wInLoc = waveInLocation(state.wave);
-  let enemyName, enemySub, enemySprite;
-  if (isUniqueBossWave(state.wave)) {
-    enemyName = loc.uniqueBoss;
-    enemySub = `Unique Boss · Wave ${state.wave}`;
-    enemySprite = m.uniqueBosses[locationIndexForWave(state.wave)];
-  } else if (isBossWave(state.wave)) {
-    const bi = bossIndexForWave(state.wave);
-    enemyName = loc.bosses[bi];
-    enemySub = `Boss · Wave ${state.wave}`;
-    enemySprite = m.bosses[String(loc.id)][bi];
-  } else {
-    const mi = (wInLoc + state.waveKills - 1) % 10;
-    enemyName = loc.monsters[mi];
-    enemySub = `Wave ${state.wave} · ${state.waveKills + 1} / 5`;
-    enemySprite = m.monsters[String(loc.id)][mi];
-  }
-  plate.appendChild(el('div', 'enemy-name', enemyName));
-  plate.appendChild(el('div', 'enemy-sub', enemySub));
+  refs.name = el('div', 'enemy-name', '');
+  refs.sub = el('div', 'enemy-sub', '');
+  plate.appendChild(refs.name);
+  plate.appendChild(refs.sub);
   wrap.appendChild(plate);
 
   const hp = el('div', 'hpbar');
-  const hpFill = el('div', 'fill');
-  hp.appendChild(hpFill);
-  hp.appendChild(el('div', 'hp-text', '100 / 100'));
+  refs.hpFill = el('div', 'fill');
+  hp.appendChild(refs.hpFill);
+  refs.hpText = el('div', 'hp-text', '');
+  hp.appendChild(refs.hpText);
   wrap.appendChild(hp);
 
-  const sprite = el('img', 'enemy-sprite');
-  sprite.src = url(enemySprite);
-  sprite.alt = enemyName;
-  wrap.appendChild(sprite);
+  refs.sprite = el('img', 'enemy-sprite');
+  refs.sprite.alt = '';
+  wrap.appendChild(refs.sprite);
   combat.appendChild(wrap);
-  combat.appendChild(el('div', 'combat-hint', 'Combat unlocks in Stage 3'));
+  combat.appendChild(el('div', 'combat-hint', 'Click the enemy to strike'));
+  initToasts(combat);
   mid.appendChild(combat);
 
   // tabs panel
@@ -170,13 +164,16 @@ export function renderGame(root, state, { onExitToMenu }) {
 
   const bars = el('div', 'player-bars');
   const hpBar = el('div', 'pbar hp');
-  hpBar.appendChild(el('div', 'fill'));
-  hpBar.firstChild.style.width = '100%';
-  hpBar.appendChild(el('span', null, `${derived.maxHp} / ${derived.maxHp}`));
+  refs.playerHpFill = el('div', 'fill');
+  hpBar.appendChild(refs.playerHpFill);
+  refs.playerHpText = el('span', null, '');
+  hpBar.appendChild(refs.playerHpText);
+  refs.hpBarWrap = hpBar;
   const manaBar = el('div', 'pbar mana');
-  manaBar.appendChild(el('div', 'fill'));
-  manaBar.firstChild.style.width = '100%';
-  manaBar.appendChild(el('span', null, `${derived.maxMana} / ${derived.maxMana}`));
+  refs.manaFill = el('div', 'fill');
+  manaBar.appendChild(refs.manaFill);
+  refs.manaText = el('span', null, '');
+  manaBar.appendChild(refs.manaText);
   bars.appendChild(hpBar);
   bars.appendChild(manaBar);
   bottom.appendChild(bars);
@@ -195,9 +192,38 @@ export function renderGame(root, state, { onExitToMenu }) {
 
   const chestBar = el('div', 'chest-bar');
   chestBar.appendChild(el('div', 'bottom-label', 'Chests'));
+  refs.renderChests = () => {
+    clear(chestBar);
+    chestBar.appendChild(el('div', 'bottom-label', 'Chests'));
+    state.chests.forEach((count, idx) => {
+      if (!count) return;
+      const slot = el('div', 'chest-slot');
+      const img = el('img');
+      img.src = url(m.chests[idx]);
+      slot.appendChild(img);
+      slot.appendChild(el('span', 'chest-count', `${count}`));
+      slot.title = `${RARITIES[idx][0].toUpperCase() + RARITIES[idx].slice(1)} chest ×${count}`;
+      chestBar.appendChild(slot);
+    });
+  };
+  refs.renderChests();
   bottom.appendChild(chestBar);
 
   root.appendChild(bottom);
+
+  /* ---------------- combat start ---------------- */
+  const combatEngine = new Combat(state, refs);
+  combatEngine.start();
+
+  btnMenu.addEventListener('click', () => {
+    combatEngine.stop();
+    saveState(state);
+    onExitToMenu();
+  });
+
+  return {
+    stop: () => combatEngine.stop(),
+  };
 }
 
 function slotPlaceholder(key, m) {
