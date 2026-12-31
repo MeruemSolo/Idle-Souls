@@ -1,25 +1,22 @@
-// Game screen: layout + live combat wiring.
+// Game screen: layout + live combat wiring + tab system.
 import { el, clear, fmt } from '../util.js';
 import { url, getManifest } from '../assets.js';
-import { derivedStats } from '../data/balance.js';
-import { RARITIES, RARITY_COLORS } from '../data/balance.js';
+import { RARITIES, RARITY_COLORS, refreshAggregation } from '../data/balance.js';
 import { saveState } from '../state.js';
-import {
-  LOCATIONS, locationIndexForWave, TOTAL_WAVES,
-} from '../data/locations.js';
+import { TOTAL_WAVES } from '../data/locations.js';
 import { Combat } from '../combat.js';
-import { initToasts } from './toast.js';
+import { initToasts, toast } from './toast.js';
+import { renderEquipPanel } from './equipPanel.js';
+import { renderInventory, openChest } from './inventory.js';
+import { renderSouls } from './souls.js';
 
-const SLOT_LABELS = {
-  weapon: 'Weapon', helmet: 'Helmet', chestplate: 'Chestplate',
-  gauntlets: 'Gauntlets', greaves: 'Greaves',
-};
+const INVENTORY_CAP = 60;
 
 export function renderGame(root, state, { onExitToMenu }) {
   root.innerHTML = '';
   const m = getManifest();
-  const derived = derivedStats(state);
   const refs = {};
+  refreshAggregation(state);
 
   /* ---------------- top bar ---------------- */
   const top = el('div', 'topbar');
@@ -58,47 +55,8 @@ export function renderGame(root, state, { onExitToMenu }) {
   /* ---------------- middle row ---------------- */
   const mid = el('div', 'mid');
 
-  // equipment panel
-  const equip = el('aside', 'equip-panel');
-  equip.appendChild(el('div', 'panel-title', 'Equipment'));
-  const grid = el('div', 'equip-grid');
-  for (const key of ['weapon', 'helmet', 'chestplate', 'gauntlets', 'greaves']) {
-    const slot = el('div', 'slot empty');
-    const icon = el('img', 'slot-icon');
-    icon.src = slotPlaceholder(key, m);
-    slot.appendChild(icon);
-    slot.appendChild(el('span', 'slot-name', SLOT_LABELS[key]));
-    grid.appendChild(slot);
-  }
-  equip.appendChild(grid);
-
-  equip.appendChild(el('div', 'panel-title', `Rings · ${state.ringsCollected.length}/30`));
-  const ringRow = el('div', 'slots-row');
-  for (let i = 0; i < 4; i++) ringRow.appendChild(ringSlot(m, `Ring ${i + 1}`));
-  equip.appendChild(ringRow);
-  const bossRingRow = el('div', 'slots-row two');
-  for (let i = 0; i < 2; i++) bossRingRow.appendChild(ringSlot(m, `Cursed ${i + 1}`, true));
-  equip.appendChild(bossRingRow);
-
-  equip.appendChild(el('div', 'panel-title', 'Stats'));
-  const stats = el('div', 'stats-block');
-  const statLines = [
-    ['Click Damage', fmt(derived.clickDamage)],
-    ['Crit Chance', `${derived.critChance.toFixed(1)}%`],
-    ['Max HP', fmt(derived.maxHp)],
-    ['Max Mana', fmt(derived.maxMana)],
-    ['Mana Regen', `${derived.manaRegen.toFixed(1)}/s`],
-    ['Chest Drop', `${(derived.chestChance * 100).toFixed(1)}%`],
-    ['Souls Gained', `+${Math.round((derived.soulGain - 1) * 100)}%`],
-  ];
-  for (const [k, v] of statLines) {
-    const line = el('div', 'stat-line');
-    line.appendChild(el('span', 'k', k));
-    line.appendChild(el('span', 'v', v));
-    stats.appendChild(line);
-  }
-  equip.appendChild(stats);
-  mid.appendChild(equip);
+  const equipContainer = el('aside', 'equip-panel');
+  mid.appendChild(equipContainer);
 
   // combat area
   const combat = el('main', 'combat-area');
@@ -133,31 +91,46 @@ export function renderGame(root, state, { onExitToMenu }) {
   initToasts(combat);
   mid.appendChild(combat);
 
-  // tabs panel
+  /* ---------------- tabs ---------------- */
   const tabs = el('aside', 'tabs-panel');
   const tabBar = el('div', 'tabs');
   const tabBody = el('div', 'tab-body');
-  const TABS = [
-    ['Inventory', 'Your spoils will gather here.<br><b>Stage 5</b>'],
-    ['Shop', 'Spend souls on power.<br><b>Stage 6</b>'],
-    ['Spells', 'Thirty spells await.<br><b>Stage 6</b>'],
-    ['Souls', 'Boss souls are exchanged here.<br><b>Stage 5</b>'],
+
+  const ctx = {
+    INVENTORY_CAP,
+    state,
+    refs,
+    combat: null,
+    toastWarn: (msg) => toast({ title: msg, color: '#e05252' }),
+    refresh: () => {
+      refreshAggregation(state);
+      saveState(state);
+      renderEquipPanel(equipContainer, state, ctx);
+      renderActiveTab();
+      refs.renderChests();
+      if (ctx.combat) ctx.combat.updatePlayerBars();
+    },
+  };
+
+  const TAB_DEFS = [
+    ['Inventory', (b) => renderInventory(b, state, ctx)],
+    ['Shop', (b) => { clear(b); b.appendChild(el('div', 'stub', 'Spend souls on power.<br><b>Stage 6</b>')); }],
+    ['Spells', (b) => { clear(b); b.appendChild(el('div', 'stub', 'Thirty spells await.<br><b>Stage 6</b>')); }],
+    ['Souls', (b) => renderSouls(b, state, ctx)],
   ];
-  TABS.forEach(([name, stubHtml], i) => {
-    const t = el('div', `tab${i === 0 ? ' active' : ''}`, name);
-    t.addEventListener('click', () => {
-      tabBar.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-      t.classList.add('active');
-      clear(tabBody);
-      tabBody.appendChild(el('div', 'stub', stubHtml));
-    });
+  let activeTab = 0;
+  function renderActiveTab() {
+    tabBar.querySelectorAll('.tab').forEach((x, i) => x.classList.toggle('active', i === activeTab));
+    TAB_DEFS[activeTab][1](tabBody);
+  }
+  TAB_DEFS.forEach(([name], i) => {
+    const t = el('div', 'tab', name);
+    t.addEventListener('click', () => { activeTab = i; renderActiveTab(); });
     tabBar.appendChild(t);
   });
-  tabBody.appendChild(el('div', 'stub', TABS[0][1]));
   tabs.appendChild(tabBar);
   tabs.appendChild(tabBody);
   mid.appendChild(tabs);
-
   root.appendChild(mid);
 
   /* ---------------- bottom bar ---------------- */
@@ -192,7 +165,6 @@ export function renderGame(root, state, { onExitToMenu }) {
   bottom.appendChild(spellBar);
 
   const chestBar = el('div', 'chest-bar');
-  chestBar.appendChild(el('div', 'bottom-label', 'Chests'));
   refs.renderChests = () => {
     clear(chestBar);
     chestBar.appendChild(el('div', 'bottom-label', 'Chests'));
@@ -201,9 +173,12 @@ export function renderGame(root, state, { onExitToMenu }) {
       const slot = el('div', 'chest-slot');
       const img = el('img');
       img.src = url(m.chests[idx]);
+      img.draggable = false;
       slot.appendChild(img);
       slot.appendChild(el('span', 'chest-count', `${count}`));
-      slot.title = `${RARITIES[idx][0].toUpperCase() + RARITIES[idx].slice(1)} chest ×${count}`;
+      slot.style.cursor = 'pointer';
+      slot.title = `Open ${RARITIES[idx]} chest ×${count}`;
+      slot.addEventListener('click', () => openChest(state, ctx, idx));
       chestBar.appendChild(slot);
     });
   };
@@ -212,8 +187,12 @@ export function renderGame(root, state, { onExitToMenu }) {
 
   root.appendChild(bottom);
 
-  /* ---------------- combat start ---------------- */
+  /* ---------------- combat + first render ---------------- */
+  renderEquipPanel(equipContainer, state, ctx);
+  renderActiveTab();
+
   const combatEngine = new Combat(state, refs);
+  ctx.combat = combatEngine;
   combatEngine.start();
 
   btnMenu.addEventListener('click', () => {
@@ -225,24 +204,4 @@ export function renderGame(root, state, { onExitToMenu }) {
   return {
     stop: () => combatEngine.stop(),
   };
-}
-
-function slotPlaceholder(key, m) {
-  switch (key) {
-    case 'weapon': return url(m.weapons.strength[0]);
-    case 'helmet': return url(m.armor.helmet[0]);
-    case 'chestplate': return url(m.armor.chestplate[0]);
-    case 'gauntlets': return url(m.armor.gauntlets[0]);
-    case 'greaves': return url(m.armor.greaves[0]);
-    default: return url(m.chests[0]);
-  }
-}
-
-function ringSlot(m, label, cursed = false) {
-  const slot = el('div', 'slot ring-slot empty');
-  const icon = el('img', 'slot-icon');
-  icon.src = cursed ? url(m.cursedRings[0]) : url(m.rings[0]);
-  slot.appendChild(icon);
-  slot.appendChild(el('span', 'slot-name', label));
-  return slot;
 }

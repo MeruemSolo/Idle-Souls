@@ -37,7 +37,8 @@ export function createNewState() {
     inventory: [],              // item instances (weapons/armor)
     chests: [0, 0, 0, 0, 0, 0, 0],   // unopened chests per rarity index 0..6
     ringsCollected: [],         // normal ring ids already dropped (0..29)
-    bossSouls: [],              // unique boss ids (1..10) whose soul is held
+    cursedRings: [],            // cursed ring ids owned (0..9)
+    bossSouls: [],              // [{ uboss: 1..10, cycle: ngCycle }] held souls
     soulRewards: {},            // `${ngCycle}:${ubossId}` -> 'weapon' | 'ring'
     finalBossDead: false,
     ngPlusReady: false,
@@ -53,8 +54,22 @@ export function hasSave() {
 export function loadState() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    return s && s.version === 1 ? s : null;
+    if (!s || s.version !== 1) return null;
+    return migrateState(s);
   } catch (e) { return null; }
+}
+
+/** Fill in fields introduced after older saves existed. */
+function migrateState(s) {
+  if (!Array.isArray(s.cursedRings)) s.cursedRings = [];
+  if (!Array.isArray(s.chests) || s.chests.length !== 7) s.chests = [0, 0, 0, 0, 0, 0, 0];
+  if (!Array.isArray(s.bossSouls)) s.bossSouls = [];
+  s.bossSouls = s.bossSouls.map(x =>
+    (typeof x === 'number' ? { uboss: x, cycle: 0 } : x));
+  if (!s.soulRewards || typeof s.soulRewards !== 'object') s.soulRewards = {};
+  if (!Array.isArray(s.inventory)) s.inventory = [];
+  if (!Array.isArray(s.ringsCollected)) s.ringsCollected = [];
+  return s;
 }
 
 export function saveState(st) {

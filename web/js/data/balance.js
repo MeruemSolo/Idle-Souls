@@ -191,6 +191,12 @@ export function rollChestRarity() {
   return 0;
 }
 
+/** Souls granted for selling an item (scaled by its drop wave and rarity). */
+export function sellPrice(item) {
+  const mult = [1, 1.5, 2, 3, 4.5, 7, 12, 20][item.rarity] || 1;
+  return Math.round((3 + (item.wave || 1) * 0.5) * mult);
+}
+
 /* ---------------- stats shop (Stage 6) ---------------- */
 
 const STAT_COST_MULT = {

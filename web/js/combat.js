@@ -286,10 +286,10 @@ export class Combat {
     const st = this.state;
     const ubossId = locationIndexForWave(st.wave) + 1;
     const m = getManifest();
-    // NG++ and beyond: unique bosses stop dropping souls.
+    // NG++ and beyond: unique bosses stop dropping souls (both rewards claimed).
     const rewards = Object.keys(st.soulRewards).filter(k => k.endsWith(`:${ubossId}`)).length;
     if (rewards >= 2) return;
-    st.bossSouls.push(ubossId);
+    st.bossSouls.push({ uboss: ubossId, cycle: st.ng });
     toast({
       img: url(m.souls[ubossId - 1]),
       title: 'Boss Soul Acquired',
