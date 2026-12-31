@@ -9,6 +9,7 @@ import {
 } from './data/locations.js';
 import { saveState } from './state.js';
 import { toast } from './ui/toast.js';
+import { SPELLS, SCHOOL_INFO } from './data/spells.js';
 
 export class Combat {
   constructor(state, refs) {
@@ -24,13 +25,17 @@ export class Combat {
     this.raf = 0;
     this.last = 0;
     this.dotNumberTimer = 0;
+    this.cooldowns = {};              // spellId -> seconds remaining
+    this.buffs = [];                  // [{ stat, pct, remaining }]
     this._boundClick = (e) => this.onEnemyClick(e);
+    this._boundKeys = (e) => this.onKey(e);
   }
 
   start() {
     this.running = true;
     // Listen on the whole combat area — a generous click target.
     this.refs.combatArea.addEventListener('pointerdown', this._boundClick);
+    window.addEventListener('keydown', this._boundKeys);
     this.spawn();
     this.updatePlayerBars();
     this.last = performance.now();
@@ -48,6 +53,13 @@ export class Combat {
     this.running = false;
     cancelAnimationFrame(this.raf);
     this.refs.combatArea.removeEventListener('pointerdown', this._boundClick);
+    window.removeEventListener('keydown', this._boundKeys);
+  }
+
+  onKey(e) {
+    if (e.repeat || !this.running) return;
+    const idx = ['1', '2', '3', '4'].indexOf(e.key);
+    if (idx >= 0) this.castSpell(idx);
   }
 
   /* ---------------- enemy lifecycle ---------------- */
@@ -131,7 +143,7 @@ export class Combat {
     if (!this.enemy || this.enemy.hp <= 0 || !this.running) return;
     const st = this.state;
 
-    let dmg = B.playerClickDamage(st) * (0.9 + Math.random() * 0.2);
+    let dmg = B.playerClickDamage(st) * (0.9 + Math.random() * 0.2) * this.buffMult('damagePct');
     const crit = Math.random() * 100 < B.playerCritChance(st);
     if (crit) dmg *= B.playerCritMult(st);
 
@@ -176,6 +188,113 @@ export class Combat {
     }
   }
 
+  /* ---------------- spells ---------------- */
+
+  buffMult(stat) {
+    let m = 1;
+    for (const b of this.buffs) if (b.stat === stat) m += b.pct / 100;
+    return m;
+  }
+
+  castSpell(slotIdx) {
+    const st = this.state;
+    const spellId = st.spells.equipped[slotIdx];
+    if (spellId === null || spellId === undefined) return;
+    const spell = SPELLS[spellId];
+    if (!spell) return;
+    if ((this.cooldowns[spellId] || 0) > 0) return;
+
+    const maxMana = B.playerMaxMana(st);
+    if (this.player.mana < spell.manaCost) {
+      this.refs.manaFill.parentElement.classList.add('flash-need');
+      setTimeout(() => this.refs.manaFill.parentElement.classList.remove('flash-need'), 300);
+      return;
+    }
+    this.player.mana -= spell.manaCost;
+    this.cooldowns[spellId] = spell.cooldown;
+
+    const fx = spell.effect;
+    const schoolColor = SCHOOL_INFO[spell.school].color;
+    const dmgBase = B.playerClickDamage(st) * this.buffMult('damagePct') * B.playerSpellDmgMult(st);
+
+    const rect = this.refs.sprite.getBoundingClientRect();
+    const area = this.refs.combatArea.getBoundingClientRect();
+    const cx = rect.left - area.left + rect.width / 2;
+    const cy = rect.top - area.top + rect.height / 3;
+
+    switch (fx.type) {
+      case 'damage': {
+        let dmg = dmgBase * fx.mult;
+        const critChance = B.playerCritChance(st) + (fx.bonusCrit || 0);
+        const isCrit = fx.alwaysCrit || Math.random() * 100 < critChance;
+        if (isCrit) dmg *= B.playerCritMult(st);
+        if (this.enemy && this.enemy.hp > 0) {
+          this.hitEnemy(dmg);
+          this.damageNumber(dmg, cx, cy, isCrit ? 'crit' : 'hit');
+          this.flashSprite();
+        }
+        if (fx.healPct) this.healPlayer(dmg * fx.healPct / 100);
+        if (fx.stun && this.enemy) this.enemy.frozen = Math.max(this.enemy.frozen || 0, fx.stun);
+        if (fx.slow && this.enemy) this.applySlow(fx.slow, fx.slowDuration || 4);
+        break;
+      }
+      case 'dot': {
+        if (this.enemy && this.enemy.hp > 0) {
+          this.addDot(fx.dotType, dmgBase * fx.mult, fx.duration);
+          this.flashSprite();
+        }
+        break;
+      }
+      case 'buff': {
+        this.buffs.push({ stat: fx.stat, pct: fx.pct, remaining: fx.duration });
+        this.banner(spell.name, `${fx.pct > 0 ? '+' : ''}${fx.pct}% for ${fx.duration}s`);
+        break;
+      }
+      case 'heal': {
+        this.healPlayer(this.player.maxHp * fx.pct / 100);
+        this.damageNumber(this.player.maxHp * fx.pct / 100, cx, cy, 'heal');
+        break;
+      }
+      case 'slow': {
+        this.applySlow(fx.pct, fx.duration);
+        break;
+      }
+      case 'freeze': {
+        if (this.enemy) {
+          this.enemy.frozen = Math.max(this.enemy.frozen || 0, fx.duration);
+          const dmg = dmgBase * (fx.mult || 0);
+          if (dmg > 0) { this.hitEnemy(dmg); this.damageNumber(dmg, cx, cy, 'hit'); }
+          this.refs.sprite.classList.add('frozen');
+        }
+        break;
+      }
+      default:
+        break;
+    }
+    this.castFlash(schoolColor);
+    this.updatePlayerBars();
+    this.updateSpellBar();
+  }
+
+  applySlow(pct, duration) {
+    if (!this.enemy) return;
+    this.enemy.slowPct = pct;
+    this.enemy.slowRemaining = duration;
+  }
+
+  healPlayer(amount) {
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount);
+    this.updatePlayerBars();
+  }
+
+  castFlash(color) {
+    const f = this.refs.spellFlash;
+    f.style.boxShadow = `inset 0 0 90px ${color}`;
+    f.classList.add('on');
+    clearTimeout(this._spellFlashT);
+    this._spellFlashT = setTimeout(() => f.classList.remove('on'), 220);
+  }
+
   hitEnemy(dmg) {
     const en = this.enemy;
     if (!en) return;
@@ -211,7 +330,7 @@ export class Combat {
     const soulsGain = Math.round(
       (en.kind === 'mob' ? B.mobSouls(st.wave, st.ng)
         : en.kind === 'boss' ? B.bossSouls(st.wave, st.ng)
-        : B.uniqueSouls(st.wave, st.ng)) * B.playerSoulGain(st));
+        : B.uniqueSouls(st.wave, st.ng)) * B.playerSoulGain(st) * this.buffMult('soulsPct'));
     st.souls += soulsGain;
 
     // chest drops
@@ -333,8 +452,9 @@ export class Combat {
 
   hitPlayer(rawDmg) {
     const st = this.state;
+    const down = this.enemy && this.enemy.dmgDownRemaining > 0 ? (this.enemy.dmgDownPct || 0) / 100 : 0;
     const dmg = Math.max(1, Math.round(
-      B.mitigateDamage(rawDmg, B.playerDefense(st), st.wave)));
+      B.mitigateDamage(rawDmg * (1 - down), B.playerDefense(st), st.wave)));
     this.player.hp -= dmg;
     this.flashRed();
     const rect = this.refs.hpBarWrap.getBoundingClientRect();
@@ -364,12 +484,20 @@ export class Combat {
     const en = this.enemy;
 
     if (en && en.hp > 0) {
-      // enemy attacks
-      en.timer -= dt;
-      if (en.timer <= 0) {
-        en.timer = en.interval;
-        this.hitPlayer(en.dmg);
+      // frozen: attack timer paused
+      if (en.frozen > 0) {
+        en.frozen -= dt;
+        if (en.frozen <= 0) this.refs.sprite.classList.remove('frozen');
+      } else {
+        const slowMult = en.slowRemaining > 0 ? 1 + (en.slowPct || 0) / 100 : 1;
+        en.timer -= dt / slowMult;
+        if (en.timer <= 0) {
+          en.timer = en.interval;
+          this.hitPlayer(en.dmg);
+        }
       }
+      if (en.slowRemaining > 0) en.slowRemaining -= dt;
+      if (en.dmgDownRemaining > 0) en.dmgDownRemaining -= dt;
       // damage over time
       if (en.dots.length) {
         let dotDmg = 0;
@@ -385,10 +513,10 @@ export class Combat {
             this.dotNumberTimer = 0.6;
             const rect = this.refs.sprite.getBoundingClientRect();
             const area = this.refs.combatArea.getBoundingClientRect();
-            const hasPoison = en.dots.some(d => d.type === 'poison');
-            this.damageNumber(dotDmg * Math.max(0.5, en.dots.length ? 1 : 1),
+            const dotType = en.dots.length ? en.dots[0].type : 'bleed';
+            this.damageNumber(dotDmg,
               rect.left - area.left + rect.width / 2 + (Math.random() * 60 - 30),
-              rect.top - area.top + 20, hasPoison ? 'poison' : 'bleed');
+              rect.top - area.top + 20, dotType);
           }
           if (en.hp <= 0) { this.killEnemy(); return; }
           this.updateEnemyBar();
@@ -406,7 +534,55 @@ export class Combat {
     if (this.player.mana < maxMana) {
       this.player.mana = Math.min(maxMana, this.player.mana + B.playerManaRegen(st) * dt);
     }
+
+    // spell cooldowns
+    let cdActive = false;
+    for (const k of Object.keys(this.cooldowns)) {
+      if (this.cooldowns[k] > 0) {
+        this.cooldowns[k] -= dt;
+        cdActive = true;
+      }
+    }
+    // player buffs
+    if (this.buffs.length) {
+      for (const b of this.buffs) b.remaining -= dt;
+      const before = this.buffs.length;
+      this.buffs = this.buffs.filter(b => b.remaining > 0);
+      this.updateBuffChips();
+    }
+    if (cdActive || this._spellBarDirty) {
+      this._spellBarDirty = false;
+      this.updateSpellBar();
+    }
+
     this.updatePlayerBars();
+  }
+
+  updateSpellBar() {
+    const st = this.state;
+    const r = this.refs;
+    if (!r.spellSlots) return;
+    st.spells.equipped.forEach((id, i) => {
+      const slot = r.spellSlots[i];
+      if (!slot) return;
+      const spell = id !== null && id !== undefined ? SPELLS[id] : null;
+      const cd = spell ? Math.max(0, this.cooldowns[id] || 0) : 0;
+      slot.classList.toggle('on-cd', cd > 0);
+      slot.classList.toggle('no-mana', !!spell && this.player.mana < spell.manaCost);
+      if (slot._cover) {
+        slot._cover.style.height = spell ? `${(cd / spell.cooldown) * 100}%` : '0%';
+      }
+    });
+  }
+
+  updateBuffChips() {
+    const c = this.refs.buffChips;
+    if (!c) return;
+    c.innerHTML = '';
+    for (const b of this.buffs) {
+      const label = b.stat === 'damagePct' ? 'DMG' : b.stat === 'soulsPct' ? 'SOULS' : b.stat;
+      c.appendChild(el('span', 'buff-chip', `${label} +${b.pct}% · ${Math.ceil(b.remaining)}s`));
+    }
   }
 
   /* ---------------- UI helpers ---------------- */

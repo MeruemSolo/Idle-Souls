@@ -9,6 +9,9 @@ import { initToasts, toast } from './toast.js';
 import { renderEquipPanel } from './equipPanel.js';
 import { renderInventory, openChest } from './inventory.js';
 import { renderSouls } from './souls.js';
+import { renderShop } from './shop.js';
+import { renderSpells } from './spells.js';
+import { SPELLS, SCHOOL_INFO } from '../data/spells.js';
 
 const INVENTORY_CAP = 60;
 
@@ -88,6 +91,8 @@ export function renderGame(root, state, { onExitToMenu }) {
   wrap.appendChild(refs.sprite);
   combat.appendChild(wrap);
   combat.appendChild(el('div', 'combat-hint', 'Click the enemy to strike'));
+  refs.spellFlash = el('div', 'combat-flash spell-flash');
+  combat.appendChild(refs.spellFlash);
   initToasts(combat);
   mid.appendChild(combat);
 
@@ -108,14 +113,15 @@ export function renderGame(root, state, { onExitToMenu }) {
       renderEquipPanel(equipContainer, state, ctx);
       renderActiveTab();
       refs.renderChests();
+      refs.renderSpellBar();
       if (ctx.combat) ctx.combat.updatePlayerBars();
     },
   };
 
   const TAB_DEFS = [
     ['Inventory', (b) => renderInventory(b, state, ctx)],
-    ['Shop', (b) => { clear(b); b.appendChild(el('div', 'stub', 'Spend souls on power.<br><b>Stage 6</b>')); }],
-    ['Spells', (b) => { clear(b); b.appendChild(el('div', 'stub', 'Thirty spells await.<br><b>Stage 6</b>')); }],
+    ['Shop', (b) => renderShop(b, state, ctx)],
+    ['Spells', (b) => renderSpells(b, state, ctx)],
     ['Souls', (b) => renderSouls(b, state, ctx)],
   ];
   let activeTab = 0;
@@ -153,15 +159,38 @@ export function renderGame(root, state, { onExitToMenu }) {
   bottom.appendChild(bars);
 
   bottom.appendChild(el('div', 'bottom-label', 'Spells'));
+  refs.buffChips = el('div', 'buff-chips');
+  bottom.appendChild(refs.buffChips);
   const spellBar = el('div', 'spell-bar');
-  for (let i = 0; i < 4; i++) {
-    const s = el('div', 'spell-slot empty');
-    const ic = el('img');
-    ic.src = url(m.spells.ember[0]);
-    s.appendChild(ic);
-    s.appendChild(el('span', 'spell-key', `${i + 1}`));
-    spellBar.appendChild(s);
-  }
+  refs.spellSlots = [];
+  refs.renderSpellBar = () => {
+    clear(spellBar);
+    refs.spellSlots = [];
+    for (let i = 0; i < 4; i++) {
+      const id = state.spells.equipped[i];
+      const s = el('div', `spell-slot${id === null || id === undefined ? ' empty' : ''}`);
+      const ic = el('img');
+      ic.draggable = false;
+      if (id !== null && id !== undefined) {
+        const spell = SPELLS[id];
+        ic.src = url(m.spells[spell.school][id % 5]);
+        s.style.borderColor = SCHOOL_INFO[spell.school].color;
+        s.title = `${spell.name} — ${spell.manaCost} mana, ${spell.cooldown}s CD\n${spell.desc}`;
+      } else {
+        ic.src = url(m.spells.ember[0]);
+      }
+      s.appendChild(ic);
+      const cover = el('div', 'cd-cover');
+      s.appendChild(cover);
+      s._cover = cover;
+      s.appendChild(el('span', 'spell-key', `${i + 1}`));
+      s.addEventListener('click', () => { if (ctx.combat) ctx.combat.castSpell(i); });
+      refs.spellSlots.push(s);
+      spellBar.appendChild(s);
+    }
+    if (ctx.combat) ctx.combat.updateSpellBar();
+  };
+  refs.renderSpellBar();
   bottom.appendChild(spellBar);
 
   const chestBar = el('div', 'chest-bar');
